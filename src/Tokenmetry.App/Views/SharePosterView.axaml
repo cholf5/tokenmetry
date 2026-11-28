@@ -70,6 +70,18 @@
         <Style Selector="TextBlock.poster-panel-title">
             <Setter Property="FontSize" Value="19"/>
         </Style>
+        <!-- 项目名雾化（设计 §3.8）：厚度标准是"看不到字"。Avalonia 把 BlurEffect.Radius 按
+             σ = 0.288675·R + 0.5 折算成 Skia 高斯 σ——起点 5.5 只有 σ≈2.1，海报表格 16px 字
+             照样可读（真机翻车）；20 → σ≈6.3 字形彻底化开，叠 0.7 透明度再压对比。
+             雾化只作用于项目排行（模型/Agent 名不雾化）。 -->
+        <Style Selector="TextBlock.poster-mask">
+            <Setter Property="Opacity" Value="0.7"/>
+            <Setter Property="Effect">
+                <Setter.Value>
+                    <BlurEffect Radius="20"/>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style Selector="Border.poster-row">
             <Setter Property="Padding" Value="0,9"/>
         </Style>
@@ -676,12 +688,8 @@
                                                                            IsVisible="{Binding !HasMaskedName}"/>
                                                                 <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasMaskedName}">
                                                                     <TextBlock Grid.Column="0" Classes="table-td" Text="{Binding Name}"/>
-                                                                    <TextBlock Grid.Column="1" Classes="table-td" Text="{Binding MaskedName}"
-                                                                               TextTrimming="CharacterEllipsis">
-                                                                        <TextBlock.Effect>
-                                                                            <BlurEffect Radius="5.5"/>
-                                                                        </TextBlock.Effect>
-                                                                    </TextBlock>
+                                                                    <TextBlock Grid.Column="1" Classes="table-td poster-mask" Text="{Binding MaskedName}"
+                                                                               TextTrimming="CharacterEllipsis"/>
                                                                 </Grid>
                                                             </Grid>
                                                         </Grid>
@@ -736,12 +744,8 @@
                                                                        IsVisible="{Binding !HasMaskedName}"/>
                                                             <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding HasMaskedName}">
                                                                 <TextBlock Grid.Column="0" Classes="table-td" Text="{Binding Name}"/>
-                                                                <TextBlock Grid.Column="1" Classes="table-td" Text="{Binding MaskedName}"
-                                                                           TextTrimming="CharacterEllipsis">
-                                                                    <TextBlock.Effect>
-                                                                        <BlurEffect Radius="5.5"/>
-                                                                    </TextBlock.Effect>
-                                                                </TextBlock>
+                                                                <TextBlock Grid.Column="1" Classes="table-td poster-mask" Text="{Binding MaskedName}"
+                                                                           TextTrimming="CharacterEllipsis"/>
                                                             </Grid>
                                                         </Grid>
                                                         <ProgressBar Classes="mini" Value="{Binding BarValue}" Height="5"/>

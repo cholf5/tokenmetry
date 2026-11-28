@@ -59,11 +59,12 @@ public class SharePosterViewTests
     private static SharePosterViewModel ViewModel(SharePosterLayout layout = SharePosterLayout.Portrait,
         SharePosterTheme theme = SharePosterTheme.Dark, bool singleDay = false,
         SharePosterStyle? style = null, HourlyDistributionResult? hourly = null,
-        double margin = SharePosterRequest.DefaultMargin)
+        double margin = SharePosterRequest.DefaultMargin,
+        SharePosterProjectMask mask = SharePosterProjectMask.Off)
     {
         var day = new DateOnly(2026, 10, 17);
         var request = new SharePosterRequest(
-            layout, theme, SharePosterProjectMask.Off,
+            layout, theme, mask,
             singleDay ? day : new DateOnly(2026, 1, 28),
             singleDay ? day : new DateOnly(2026, 11, 2),
             style ?? (singleDay ? SharePosterStyle.Tray : SharePosterStyle.Overview),
@@ -159,6 +160,29 @@ public class SharePosterViewTests
         Assert.Equal(2, charts.Count);
         // 海报没有 hover：两张图都必须自带峰值标注
         Assert.All(charts, c => Assert.False(string.IsNullOrEmpty(c.PeakAnnotationText)));
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void Project_mask_fog_is_thick_enough_to_be_unreadable()
+    {
+        var view = new SharePosterView { DataContext = ViewModel(mask: SharePosterProjectMask.Partial) };
+        var window = Host(view);
+        using var frame = ChartTestHelpers.RenderFrame(window);
+
+        // 雾化是隐私承诺不是装饰：BlurEffect.Radius 经 σ = 0.288675·R + 0.5 折算成 Skia 高斯 σ，
+        // 5.5 只有 σ≈2.1，16px 表格字照样可读（真机翻车过）——钉死 ≥20（σ≈6.3）与 ≤0.7 透明度，
+        // 防止日后有人把雾化调回"看得清字"的档位。模糊必须挂在 poster-mask 类上（两处模板同源）。
+        var masked = view.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.Classes.Contains("poster-mask")).ToList();
+        Assert.NotEmpty(masked);
+        Assert.All(masked, t =>
+        {
+            var blur = Assert.IsType<BlurEffect>(t.Effect);
+            Assert.True(blur.Radius >= 20, $"雾化半径 {blur.Radius} 太薄，16px 文字仍可读");
+            Assert.True(t.Opacity <= 0.7, $"雾化透明度 {t.Opacity} 太高，残留对比度太大");
+        });
 
         window.Close();
     }
