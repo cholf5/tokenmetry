@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Tokenmetry.App.Localization;
@@ -92,30 +93,90 @@ public class SettingsViewModelTests
     [Fact]
     public void ApplySharePosterLastUsed_WritesStyleMemorySyncsCombosAndPersists()
     {
-        // 对话框选项即存的回写入口：样式记忆 + 页边距 + 三组默认档一起落到 settings.json，
-        // 设置页 ComboBox 的选中实例同步（否则页面停留在旧选择，与磁盘不一致）
-        var settings = new AppSettings();
+        // 对话框选项即存的回写入口：样式记忆 + 每样式版式记忆 + 页边距 + 两组默认档一起落到
+        // settings.json，设置页 ComboBox 的选中实例同步（否则页面停留在旧选择，与磁盘不一致）。
+        // 默认版式不再由对话框回写（修订十一）：单版式样式的强制收口会冲掉它。
+        var settings = new AppSettings { SharePosterLayout = "landscape" };
         var store = new FakeSettingsStore();
         var viewModel = CreateViewModel(settings, new AppPaths("C:\\tokenmetry"), store);
 
-        viewModel.ApplySharePosterLastUsed(
+        viewModel.ApplySharePosterLastUsed(new SharePosterDialogChoices(
             SharePosterStyle.Rhythm,
             SharePosterLayout.Landscape,
             SharePosterTheme.Dark,
             SharePosterProjectMask.Partial,
-            margin: 36);
+            36,
+            new Dictionary<SharePosterStyle, SharePosterLayout>
+            {
+                [SharePosterStyle.Rhythm] = SharePosterLayout.Landscape,
+                [SharePosterStyle.Overview] = SharePosterLayout.Landscape,
+            }));
 
         settings.SharePosterStyle.Should().Be("rhythm");
         viewModel.DefaultSharePosterStyle.Should().Be(SharePosterStyle.Rhythm);
         settings.SharePosterMargin.Should().Be(36);
         viewModel.DefaultSharePosterMargin.Should().Be(36);
-        settings.SharePosterLayout.Should().Be("landscape");
+        settings.SharePosterStyleLayouts.Should().BeEquivalentTo(new Dictionary<string, string>
+        {
+            ["overview"] = "landscape",
+            ["rhythm"] = "landscape",
+        });
+        // 记忆表按样式枚举序归位：settings.json 的 diff 与设置同步的值比对依赖确定顺序
+        settings.SharePosterStyleLayouts.Keys.Should().Equal("overview", "rhythm");
+        viewModel.DefaultSharePosterStyleLayouts[SharePosterStyle.Overview].Should().Be(SharePosterLayout.Landscape);
+        settings.SharePosterLayout.Should().Be("landscape", "对话框不回写默认版式，设置页的兜底值不被冲掉");
         settings.SharePosterTheme.Should().Be("dark");
         settings.SharePosterProjectMask.Should().Be("partial");
-        viewModel.SharePosterLayoutOption.Value.Should().Be("landscape");
         viewModel.SharePosterThemeOption.Value.Should().Be("dark");
         viewModel.SharePosterMaskOption.Value.Should().Be("partial");
         store.SaveCalls.Should().BeGreaterThanOrEqualTo(1, "对话框选项即存：回写后落盘");
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_DirtyKeysAreDroppedOnRead()
+    {
+        // 手改/旧版 settings.json 的脏键：未知样式与未知版式如实丢弃，不谎报成某个具体档
+        var settings = new AppSettings
+        {
+            SharePosterStyleLayouts = new Dictionary<string, string>
+            {
+                ["overview"] = "landscape",
+                ["slideshow"] = "portrait",
+                ["tray"] = "diagonal",
+            },
+        };
+
+        var viewModel = CreateViewModel(settings, new AppPaths("C:\\tokenmetry"), new FakeSettingsStore());
+
+        var layouts = viewModel.DefaultSharePosterStyleLayouts;
+        layouts.Should().HaveCount(1);
+        layouts[SharePosterStyle.Overview].Should().Be(SharePosterLayout.Landscape);
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_EmptyTable_FallsBackToDefaultLayout()
+    {
+        // 旧 settings.json（无记忆表字段）：全部样式回落设置页默认版式，行为与修订十一前一致
+        var settings = new AppSettings { SharePosterLayout = "landscape" };
+
+        var viewModel = CreateViewModel(settings, new AppPaths("C:\\tokenmetry"), new FakeSettingsStore());
+
+        viewModel.DefaultSharePosterStyleLayouts.Should().BeEmpty();
+        viewModel.DefaultSharePosterLayout.Should().Be(SharePosterLayout.Landscape);
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_NullField_BehavesLikeEmptyTable()
+    {
+        // 手改 settings.json 的 "sharePosterStyleLayouts": null：JSON null 会覆盖属性初始化器，
+        // 装载后字段本身是 null——按空表处理，开海报对话框不能 NRE
+        var settings = new AppSettings { SharePosterLayout = "landscape" };
+        settings.SharePosterStyleLayouts = null!;
+
+        var viewModel = CreateViewModel(settings, new AppPaths("C:\\tokenmetry"), new FakeSettingsStore());
+
+        viewModel.DefaultSharePosterStyleLayouts.Should().BeEmpty();
+        viewModel.DefaultSharePosterLayout.Should().Be(SharePosterLayout.Landscape);
     }
 
     // ---- I-045：采集文件日志开关 + 「打开日志文件夹」出口 ----

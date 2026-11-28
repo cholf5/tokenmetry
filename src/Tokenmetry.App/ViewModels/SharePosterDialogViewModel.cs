@@ -12,13 +12,27 @@ using Tokenmetry.Core.Models;
 namespace Tokenmetry.App.ViewModels;
 
 /// <summary>
+/// 生成对话框的一次选项回报（选项即存；构造期静默不回报）：样式/版式/主题/雾化/页边距的当前值
+/// + 每样式版式记忆整表快照（持有方整表落盘）。<see cref="Layout"/> 是当前实际版式——可能来自
+/// 该样式的记忆、开窗兜底或能力表收口，未必已记入 <see cref="StyleLayouts"/>。
+/// </summary>
+public sealed record SharePosterDialogChoices(
+    SharePosterStyle Style,
+    SharePosterLayout Layout,
+    SharePosterTheme Theme,
+    SharePosterProjectMask ProjectMask,
+    double Margin,
+    IReadOnlyDictionary<SharePosterStyle, SharePosterLayout> StyleLayouts);
+
+/// <summary>
 /// 生成对话框的展示模型（P5 + 数据范围筛选）：持有五个海报选项（样式/版式/主题/雾化/页边距，
 /// 任一变化同步重排预览），并订阅与主窗口共享的 <see cref="FilterStateService"/>——对话框里改筛选 = 改全局
 /// （同一实例即双向同步，关窗后保留），防抖后经注入的 reload 委托按当前筛选重查一轮
 /// <see cref="SharePosterDataBundle"/>，数据到达前旧预览保留显示（stale-while-revalidate）。
 /// 范围不是选项：来自当前 Bundle（开窗首轮由外壳按当时筛选解析，之后随每轮重查更新）。
-/// 选项即存：任一选项实际变化都回调 <c>onChoiceChanged</c>（真实路径回写 settings.json，
-/// 下次打开接着上次的选择）；构造期只赋起值，不触发回调。
+/// 版式按样式单独记忆（修订十一，见 <see cref="StyleLayouts"/>）：切样式先恢复该样式自己的版式，
+/// 单版式样式的强制收口不再冲掉其他样式的选择。选项即存：任一选项实际变化都回调
+/// <c>onChoiceChanged</c>（真实路径回写 settings.json，下次打开接着上次的选择）；构造期只赋起值，不触发回调。
 /// </summary>
 public sealed class SharePosterDialogViewModel : ViewModelBase
 {
@@ -33,7 +47,7 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
 
     /// <summary>Agent 图标解析（插件自定义图标，Task 7）；未注入（测试/预览）时纯内置映射。</summary>
     private readonly AgentIconService _agentIcons;
-    private readonly Action<SharePosterStyle, SharePosterLayout, SharePosterTheme, SharePosterProjectMask, double>? _onChoiceChanged;
+    private readonly Action<SharePosterDialogChoices>? _onChoiceChanged;
 
     /// <summary>当前数据轮（范围 + 快照输入的唯一真相）；重查成功后整轮替换。</summary>
     private SharePosterDataBundle _data;
@@ -43,6 +57,16 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
     private SharePosterTheme _theme;
     private SharePosterProjectMask _mask;
     private double _margin;
+
+    /// <summary>
+    /// 版式记忆，按样式单独记（修订十一）：key = 样式，value = 该样式上次在对话框里定下的版式。
+    /// 只有用户实际选版式才入账（<see cref="Layout"/> setter）；切样式的恢复/兜底不入账——否则
+    /// 「路过」某个样式就会把它当时的版式固化成记忆，设置页默认版式对它失效。
+    /// </summary>
+    private readonly Dictionary<SharePosterStyle, SharePosterLayout> _styleLayouts;
+
+    /// <summary>开窗时实际生效的版式（记忆解析 + 收口后）：无记忆样式的切换兜底值。</summary>
+    private readonly SharePosterLayout _initialLayout;
 
     // —— 筛选重查编排：防抖 + 按代取消 + 过代丢弃 ——
 
@@ -69,24 +93,27 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
         SharePosterTheme initialTheme,
         SharePosterProjectMask initialMask,
         double initialMargin = SharePosterRequest.DefaultMargin,
+        IReadOnlyDictionary<SharePosterStyle, SharePosterLayout>? styleLayouts = null,
         FilterStateService? filters = null,
         TimeRangePickerViewModel? timePicker = null,
         Func<CancellationToken, Task<SharePosterDataBundle>>? reload = null,
         Func<string, ModelAvatarVisual?>? modelIconResolver = null,
-        Action<SharePosterStyle, SharePosterLayout, SharePosterTheme, SharePosterProjectMask, double>? onChoiceChanged = null,
+        Action<SharePosterDialogChoices>? onChoiceChanged = null,
         Action<Func<Task>>? reloadScheduler = null,
         AgentIconService? agentIcons = null)
     {
         ArgumentNullException.ThrowIfNull(initialData);
         _data = initialData;
+        _styleLayouts = styleLayouts is null ? new() : new(styleLayouts);
         _style = initialStyle;
-        _layout = initialLayout;
         _theme = initialTheme;
         _mask = initialMask;
         _margin = Math.Clamp(initialMargin, SharePosterRequest.MinMargin, SharePosterRequest.MaxMargin);
-        // 起值版式不在当前样式能力表内就收口（真实路径：单日范围缺省信息卡 + 设置默认横版），
-        // 不让对话框一进来就展示一个"选项与版面不一致"的预览
-        _layout = CoerceLayout(_style, _layout);
+        // 版式起值 = 该样式自己的记忆优先（真实路径：上次在对话框里定过），缺项回落 initialLayout
+        // （真实路径 = 设置页默认版式）；不在当前样式能力表内再收口（真实路径：单日范围缺省信息卡
+        // + 设置默认横版），不让对话框一进来就展示一个"选项与版面不一致"的预览
+        _layout = ResolveStyleLayout(initialStyle, initialLayout);
+        _initialLayout = _layout;
 
         _filters = filters;
         _timePicker = timePicker;
@@ -189,6 +216,13 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
         return supported.Contains(layout) ? layout : supported[0];
     }
 
+    /// <summary>
+    /// 样式的起值版式（修订十一）：该样式自己的记忆优先，缺项回落兜底值，再按能力表收口。
+    /// 解析不入账——起值是「接着上次的」，不是本次的版式选择。
+    /// </summary>
+    private SharePosterLayout ResolveStyleLayout(SharePosterStyle style, SharePosterLayout fallback) =>
+        CoerceLayout(style, _styleLayouts.TryGetValue(style, out var remembered) ? remembered : fallback);
+
     public IReadOnlyList<SharePosterOption> StyleOptions { get; }
 
     public IReadOnlyList<SharePosterOption> LayoutOptions { get; }
@@ -288,8 +322,8 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
 
     /// <summary>
     /// 海报样式（信息卡 / 总览……）：与时间范围解耦的纯选项——筛选变更带来新数据轮也<b>不</b>改样式
-    /// （范围只决定数据窗口）。切换时按新样式的能力表收口版式——合法组合的收口在样式侧做，
-    /// 版式选项保持无状态。
+    /// （范围只决定数据窗口）。切换时先恢复该样式自己的版式记忆（修订十一，缺项回落开窗版式）再按
+    /// 能力表收口——合法组合的收口在样式侧做，且只影响被切的样式；版式选项保持无状态。
     /// </summary>
     public SharePosterStyle Style
     {
@@ -298,7 +332,12 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
         {
             if (SetProperty(ref _style, value))
             {
-                Layout = CoerceLayout(value, _layout);
+                // 恢复记忆/回落兜底不是本次的版式选择：走内部赋值，不入 <see cref="_styleLayouts"/>
+                var nextLayout = ResolveStyleLayout(value, _initialLayout);
+                if (nextLayout != _layout)
+                {
+                    ApplyLayout(nextLayout);
+                }
 
                 _selectedStyle = StyleOptions.First(o => o.Value == SharePosterOptions.KeyOf(value));
                 OnPropertyChanged(nameof(SelectedStyle));
@@ -320,6 +359,8 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
             var next = CoerceLayout(_style, value);
             if (SetProperty(ref _layout, next))
             {
+                // 用户实际选了版式 → 记到当前样式名下（每样式单独记忆；其余样式不受影响）
+                _styleLayouts[_style] = next;
                 _selectedLayout = LayoutOptions.First(o => o.Value == SharePosterOptions.KeyOf(next));
                 OnPropertyChanged(nameof(SelectedLayout));
                 SyncSelection();
@@ -391,9 +432,28 @@ public sealed class SharePosterDialogViewModel : ViewModelBase
     private SharePosterViewModel Build() => new(_data.Compose(CurrentRequest), _modelIcons, _agentIcons);
 
     /// <summary>选项任一实际变化后通知持有方（真实路径回写 settings.json——上次使用即下次默认）。
-    /// 每组各报一次（样式切换连带版式收口时报两条）是可接受的幂等冗余；收口不改值时不报。</summary>
+    /// 每样式版式记忆整表随行（快照，持有方整表落盘）；每组各报一次是可接受的幂等冗余；收口不改值时不报。</summary>
     private void NotifyChoiceChanged() =>
-        _onChoiceChanged?.Invoke(_style, _layout, _theme, _mask, _margin);
+        _onChoiceChanged?.Invoke(new SharePosterDialogChoices(
+            _style,
+            _layout,
+            _theme,
+            _mask,
+            _margin,
+            new Dictionary<SharePosterStyle, SharePosterLayout>(_styleLayouts)));
+
+    /// <summary>样式切换驱动的版式变更：与 <see cref="Layout"/> setter 同一套选中态同步与重排，
+    /// 但不入样式记忆、不单独回报（样式 setter 统一回报一次）。</summary>
+    private void ApplyLayout(SharePosterLayout next)
+    {
+        next = CoerceLayout(_style, next);
+        if (SetProperty(ref _layout, next))
+        {
+            _selectedLayout = LayoutOptions.First(o => o.Value == SharePosterOptions.KeyOf(next));
+            OnPropertyChanged(nameof(SelectedLayout));
+            Refresh();
+        }
+    }
 
     private void Refresh()
     {

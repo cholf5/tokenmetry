@@ -525,7 +525,8 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>项目名雾化档（显示 / 局部 / 全部）。</summary>
     public IReadOnlyList<SharePosterOption> SharePosterMaskOptions => SharePosterOptions.Masks;
 
-    /// <summary>生成对话框的默认版式（脏值回落竖版）。</summary>
+    /// <summary>生成对话框的默认版式 = 无记忆样式的起值兜底（脏值回落竖版；对话框不再回写本字段，
+    /// 见 <see cref="ApplySharePosterLastUsed"/>）。</summary>
     public SharePosterLayout DefaultSharePosterLayout => ParseStoredLayout(_settings);
 
     /// <summary>生成对话框的默认主题（脏值回落跟随应用）。</summary>
@@ -595,24 +596,43 @@ public partial class SettingsViewModel : ViewModelBase
         Math.Clamp(_settings.SharePosterMargin, SharePosterRequest.MinMargin, SharePosterRequest.MaxMargin);
 
     /// <summary>
-    /// 生成对话框的选项即存（对话框里改样式/版式/主题/雾化/页边距都回写默认档——上次使用即下次默认，
-    /// 设置页的三组 ComboBox 与之同步）。版式/主题/雾化走既有 setter：顺带发通知、幂等时短路；
-    /// 样式/页边距设置页无编辑入口，单独写字段。最后统一落盘一次。
+    /// 生成对话框的每样式版式记忆（修订十一，整表交给对话框 VM；脏样式/版式键如实丢弃，
+    /// 与设置同步的写入防御同一姿态）。手改 settings.json 的 JSON null 会把属性反序列化成
+    /// null（覆盖属性初始化器），按空表处理。空表 = 全部样式走 <see cref="DefaultSharePosterLayout"/> 兜底。
     /// </summary>
-    public void ApplySharePosterLastUsed(
-        SharePosterStyle style,
-        SharePosterLayout layout,
-        SharePosterTheme theme,
-        SharePosterProjectMask mask,
-        double margin)
+    public IReadOnlyDictionary<SharePosterStyle, SharePosterLayout> DefaultSharePosterStyleLayouts =>
+        (_settings.SharePosterStyleLayouts ?? new Dictionary<string, string>())
+            .Select(kv => (
+                Style: SharePosterOptions.ParseStyleOrNull(kv.Key),
+                Layout: SharePosterOptions.ParseLayoutOrNull(kv.Value)))
+            .Where(pair => pair.Style is not null && pair.Layout is not null)
+            .ToDictionary(pair => pair.Style!.Value, pair => pair.Layout!.Value);
+
+    /// <summary>
+    /// 生成对话框的选项即存（对话框里改样式/版式/主题/雾化/页边距都回写默认档——上次使用即下次默认，
+    /// 设置页的两组 ComboBox 与之同步）。修订十一起版式按样式记忆：<paramref name="choices"/> 里的
+    /// 记忆整表规范化落盘（丢脏键、按样式枚举序稳定排列）；「默认版式」不再由对话框回写——它只是
+    /// 无记忆样式的起值兜底，回写会让单版式样式的强制收口冲掉默认。最后统一落盘一次。
+    /// </summary>
+    public void ApplySharePosterLastUsed(SharePosterDialogChoices choices)
     {
-        _settings.SharePosterStyle = SharePosterOptions.KeyOf(style);
-        _settings.SharePosterMargin = Math.Clamp(margin, SharePosterRequest.MinMargin, SharePosterRequest.MaxMargin);
-        SharePosterLayoutOption = SharePosterOptions.ForLayout(layout);
-        SharePosterThemeOption = SharePosterOptions.ForTheme(theme);
-        SharePosterMaskOption = SharePosterOptions.ForMask(mask);
+        _settings.SharePosterStyle = SharePosterOptions.KeyOf(choices.Style);
+        _settings.SharePosterMargin = Math.Clamp(choices.Margin, SharePosterRequest.MinMargin, SharePosterRequest.MaxMargin);
+        _settings.SharePosterStyleLayouts = NormalizeStyleLayouts(choices.StyleLayouts);
+        SharePosterThemeOption = SharePosterOptions.ForTheme(choices.Theme);
+        SharePosterMaskOption = SharePosterOptions.ForMask(choices.ProjectMask);
         PersistSettings();
     }
+
+    /// <summary>每样式版式记忆的规范化（settings.json 与设置同步共用的稳定形状）：丢未知样式键
+    /// 由来源侧保证，这里按样式枚举序输出——settings.json 的 diff 与设置同步的值比对都依赖确定顺序。</summary>
+    private static Dictionary<string, string> NormalizeStyleLayouts(
+        IReadOnlyDictionary<SharePosterStyle, SharePosterLayout> source) =>
+        Enum.GetValues<SharePosterStyle>()
+            .Where(source.ContainsKey)
+            .ToDictionary(
+                SharePosterOptions.KeyOf,
+                style => SharePosterOptions.KeyOf(source[style]));
 
     /// <summary>页面描述符（标题与副标题，与导航项同源）。</summary>
     public PageDescriptor Page { get; } = ShellPages.For(PageId.Settings);

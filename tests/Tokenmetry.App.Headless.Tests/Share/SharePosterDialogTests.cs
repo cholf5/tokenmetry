@@ -45,7 +45,8 @@ public class SharePosterDialogTests
     /// </summary>
     private static SharePosterDialogViewModel NewVm(
         SharePosterRequest request,
-        Action<SharePosterStyle, SharePosterLayout, SharePosterTheme, SharePosterProjectMask, double>? onChoiceChanged = null,
+        Action<SharePosterDialogChoices>? onChoiceChanged = null,
+        IReadOnlyDictionary<SharePosterStyle, SharePosterLayout>? styleLayouts = null,
         FilterStateService? filters = null,
         Func<CancellationToken, Task<SharePosterDataBundle>>? reload = null,
         Action<Func<Task>>? reloadScheduler = null)
@@ -54,6 +55,7 @@ public class SharePosterDialogTests
         var bundle = Bundle(request);
         return new SharePosterDialogViewModel(
             bundle, request.Style, request.Layout, request.Theme, request.ProjectMask, request.Margin,
+            styleLayouts: styleLayouts,
             filterState,
             new TimeRangePickerViewModel(filterState, null),
             reload ?? (_ => Task.FromResult(bundle)),
@@ -273,45 +275,106 @@ public class SharePosterDialogTests
     {
         // 选项即存：对话框里任一选项实际变化都回报持有方（真实路径回写 settings.json），
         // 构造期只赋起值不回报——起值越界被收口（真实路径：设置默认横版 + 信息卡锁竖版）也不算"用户选过"
-        var reports = new List<(SharePosterStyle Style, SharePosterLayout Layout, SharePosterTheme Theme, SharePosterProjectMask Mask)>();
+        var reports = new List<SharePosterDialogChoices>();
         var vm = NewVm(
             Request(singleDay: false, SharePosterStyle.Overview),
-            onChoiceChanged: (style, layout, theme, mask, _) => reports.Add((style, layout, theme, mask)));
+            onChoiceChanged: choices => reports.Add(choices));
 
         Assert.Empty(reports);
 
         vm.Theme = SharePosterTheme.Light;
 
         Assert.Single(reports);
-        Assert.Equal(
-            (SharePosterStyle.Overview, SharePosterLayout.Portrait, SharePosterTheme.Light, SharePosterProjectMask.Off),
-            reports[0]);
+        Assert.Equal(SharePosterTheme.Light, reports[0].Theme);
+        // 构造期没有版式选择发生：回报携带的记忆表为空
+        Assert.Empty(reports[0].StyleLayouts);
 
-        // 样式切换连带版式收口（总览横版 → 信息卡锁竖版）：回报的最终组合 = 收口后的当前请求
+        // 版式选择入账到当前样式名下；样式切换的收口（总览横版 → 信息卡锁竖版）只改版面不入账
         vm.Layout = SharePosterLayout.Landscape;
         vm.Style = SharePosterStyle.Tray;
 
+        Assert.Equal(3, reports.Count);
+        Assert.Equal(SharePosterLayout.Landscape, reports[1].StyleLayouts[SharePosterStyle.Overview]);
+        Assert.Single(reports[1].StyleLayouts);
+
         var last = reports[^1];
-        Assert.True(reports.Count > 2, "样式与版式各报一次（幂等冗余可接受），收口后至少再多两条");
         Assert.Equal(SharePosterStyle.Tray, last.Style);
         Assert.Equal(SharePosterLayout.Portrait, last.Layout);
         Assert.Equal(vm.CurrentRequest.Style, last.Style);
         Assert.Equal(vm.CurrentRequest.Layout, last.Layout);
         Assert.Equal(vm.CurrentRequest.Theme, last.Theme);
-        Assert.Equal(vm.CurrentRequest.ProjectMask, last.Mask);
+        Assert.Equal(vm.CurrentRequest.ProjectMask, last.ProjectMask);
+        // 路过信息卡（锁竖版）不算版式选择，不冲掉总览的记忆，也不给自己记一笔
+        Assert.False(last.StyleLayouts.ContainsKey(SharePosterStyle.Tray));
     }
 
     [Fact]
     public void Constructor_does_not_report_choices_even_when_the_start_needs_collapsing()
     {
         // 起值越界（里程碑 × 横版）在构造期收口：从未有"用户选择"发生，不得触发回写
-        var reports = new List<SharePosterStyle>();
+        var reports = new List<SharePosterDialogChoices>();
         _ = NewVm(
             new SharePosterRequest(
                 SharePosterLayout.Landscape, SharePosterTheme.Dark, SharePosterProjectMask.Off,
                 new DateOnly(2026, 10, 17), new DateOnly(2026, 11, 2), SharePosterStyle.Milestone),
-            onChoiceChanged: (style, _, _, _, _) => reports.Add(style));
+            onChoiceChanged: choices => reports.Add(choices));
 
+        Assert.Empty(reports);
+    }
+
+    [Fact]
+    public void Layout_memory_survives_single_layout_style_round_trip()
+    {
+        // 修订十一：版式按样式记忆——总览选了横版，切去信息卡（锁竖版）再切回来，横版原样恢复
+        var vm = NewVm(Request(singleDay: false, SharePosterStyle.Overview));
+
+        vm.Layout = SharePosterLayout.Landscape;
+        vm.Style = SharePosterStyle.Tray;
+        Assert.Equal(SharePosterLayout.Portrait, vm.Layout);
+
+        vm.Style = SharePosterStyle.Overview;
+        Assert.Equal(SharePosterLayout.Landscape, vm.Layout);
+        Assert.Equal(SharePosterLayout.Landscape, vm.CurrentRequest.Layout);
+        Assert.Equal("landscape", vm.SelectedLayout.Value);
+    }
+
+    [Fact]
+    public void Unmemorized_styles_fall_back_to_the_opening_layout_not_the_locked_one()
+    {
+        // 无记忆样式的兜底 = 开窗版式（真实路径：设置默认横版），不是被样式锁过之后的值——
+        // 路过信息卡不冲掉它，也不把它固化成总览的记忆（设置页默认版式继续管着）
+        var reports = new List<SharePosterDialogChoices>();
+        var vm = NewVm(
+            new SharePosterRequest(
+                SharePosterLayout.Landscape, SharePosterTheme.Dark, SharePosterProjectMask.Off,
+                new DateOnly(2026, 10, 17), new DateOnly(2026, 11, 2), SharePosterStyle.Overview),
+            onChoiceChanged: choices => reports.Add(choices));
+
+        vm.Style = SharePosterStyle.Tray;
+        Assert.Equal(SharePosterLayout.Portrait, vm.Layout);
+
+        vm.Style = SharePosterStyle.Overview;
+        Assert.Equal(SharePosterLayout.Landscape, vm.Layout);
+        Assert.Equal(SharePosterLayout.Landscape, reports[^1].Layout);
+        Assert.Empty(reports[^1].StyleLayouts);
+    }
+
+    [Fact]
+    public void Seeded_style_layout_memory_decides_the_opening_layout()
+    {
+        // 记忆表起值：该样式定过版式就接着用（优先于 initialLayout 兜底），解析不入账不回报
+        var reports = new List<SharePosterDialogChoices>();
+        var vm = NewVm(
+            new SharePosterRequest(
+                SharePosterLayout.Portrait, SharePosterTheme.Dark, SharePosterProjectMask.Off,
+                new DateOnly(2026, 10, 17), new DateOnly(2026, 11, 2), SharePosterStyle.Overview),
+            onChoiceChanged: choices => reports.Add(choices),
+            styleLayouts: new Dictionary<SharePosterStyle, SharePosterLayout>
+            {
+                [SharePosterStyle.Overview] = SharePosterLayout.Landscape,
+            });
+
+        Assert.Equal(SharePosterLayout.Landscape, vm.CurrentRequest.Layout);
         Assert.Empty(reports);
     }
 
@@ -323,7 +386,7 @@ public class SharePosterDialogTests
         var reports = new List<double>();
         var vm = NewVm(
             Request(singleDay: false, SharePosterStyle.Overview),
-            onChoiceChanged: (_, _, _, _, margin) => reports.Add(margin));
+            onChoiceChanged: choices => reports.Add(choices.Margin));
 
         vm.Margin = 40;
 

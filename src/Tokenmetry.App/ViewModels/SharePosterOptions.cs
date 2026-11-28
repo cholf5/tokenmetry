@@ -156,6 +156,17 @@ public static class SharePosterOptions
     public static SharePosterLayout ParseLayout(string? value) =>
         Normalize(value) == "landscape" ? SharePosterLayout.Landscape : SharePosterLayout.Portrait;
 
+    /// <summary>
+    /// settings.json / 设置同步输入的版式键解析：未知值返回 null（调用方决定回落还是丢弃）——
+    /// 记忆表里的脏版式键要<b>丢</b>而不是变成竖版（与 <see cref="ParseLayout"/> 的回落语义相反）。
+    /// </summary>
+    public static SharePosterLayout? ParseLayoutOrNull(string? value) => Normalize(value) switch
+    {
+        "portrait" => SharePosterLayout.Portrait,
+        "landscape" => SharePosterLayout.Landscape,
+        _ => null,
+    };
+
     public static SharePosterTheme ParseTheme(string? value) => Normalize(value) switch
     {
         "dark" => SharePosterTheme.Dark,

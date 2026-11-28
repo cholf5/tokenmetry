@@ -107,12 +107,22 @@ public class AppSettings
     public List<RelativeRangePresetSetting> CustomTimePresets { get; set; } = new();
 
     /// <summary>
-    /// 分享海报的默认版式（设置页可选；也是生成对话框的起值，且对话框里改动即回写本字段——
-    /// 上次使用即下次默认）："portrait"（竖版 1080 宽，默认）/ "landscape"（横版 1800 宽，
-    /// 单日窗口强制竖版）。存字符串而非枚举：与 Theme/Language 同风格，未知值在解析处如实回落
-    /// 默认，旧 settings.json 不受影响。
+    /// 分享海报的默认版式（设置页可选）："portrait"（竖版 1080 宽，默认）/ "landscape"（横版 1800 宽）。
+    /// 存字符串而非枚举：与 Theme/Language 同风格，未知值在解析处如实回落默认，旧 settings.json 不受影响。
+    /// 修订十一起版式按样式各自记忆（<see cref="SharePosterStyleLayouts"/>），本字段退为<b>无记忆样式</b>的
+    /// 起值兜底——生成对话框不再回写它（否则单版式样式的强制收口会冲掉这里的默认）。
     /// </summary>
     public string SharePosterLayout { get; set; } = "portrait";
+
+    /// <summary>
+    /// 分享海报版式的每样式记忆（生成对话框选项即存，唯一写入方是对话框）：key = 样式键
+    /// （tray/overview/heatmap/rhythm/milestone），value = 版式键（portrait/landscape）。
+    /// 修订十：版式记忆挂到样式名下——总览记了横版后切去信息卡（锁竖版）再切回来，横版原样恢复，
+    /// 不再被单版式样式的强制收口冲掉。缺项 = 该样式从未在对话框里定过版式 → 起值回落
+    /// <see cref="SharePosterLayout"/>；脏样式/版式键在读取处丢弃。旧 settings.json 无此字段
+    /// = 全部样式走兜底，与修订十一之前的行为一致。
+    /// </summary>
+    public Dictionary<string, string> SharePosterStyleLayouts { get; set; } = new();
 
     /// <summary>
     /// 分享海报的默认主题（设置页可选；也是生成对话框的起值，且对话框里改动即回写本字段）：

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
+using Tokenmetry.App.ViewModels;
 using Tokenmetry.Core.Models;
 using Tokenmetry.Core.Sync;
 
@@ -23,6 +24,7 @@ public static class SettingsSyncKeys
     public const string SharePosterProjectMask = "sharePosterProjectMask";
     public const string SharePosterStyle = "sharePosterStyle";
     public const string SharePosterMargin = "sharePosterMargin";
+    public const string SharePosterStyleLayouts = "sharePosterStyleLayouts";
     public const string CustomTimePresets = "customTimePresets";
 
     /// <summary>过线键全集（顺序稳定，便于测试与日志）。</summary>
@@ -36,6 +38,7 @@ public static class SettingsSyncKeys
         SharePosterProjectMask,
         SharePosterStyle,
         SharePosterMargin,
+        SharePosterStyleLayouts,
         CustomTimePresets,
     ];
 
@@ -50,6 +53,9 @@ public static class SettingsSyncKeys
         SharePosterProjectMask => settings.SharePosterProjectMask,
         SharePosterStyle => settings.SharePosterStyle,
         SharePosterMargin => settings.SharePosterMargin.ToString("R", CultureInfo.InvariantCulture),
+        SharePosterStyleLayouts => JsonSerializer.Serialize(
+            settings.SharePosterStyleLayouts ?? new Dictionary<string, string>(),
+            SyncJsonContext.Default.DictionaryStringString),
         CustomTimePresets => JsonSerializer.Serialize(
             settings.CustomTimePresets ?? new List<RelativeRangePresetSetting>(),
             SyncJsonContext.Default.ListRelativeRangePresetSetting),
@@ -101,6 +107,43 @@ public static class SettingsSyncKeys
 
                 settings.SharePosterMargin = Math.Clamp(
                     margin, SharePosterRequest.MinMargin, SharePosterRequest.MaxMargin);
+                return true;
+
+            case SharePosterStyleLayouts:
+                Dictionary<string, string>? styleLayouts;
+                try
+                {
+                    styleLayouts = JsonSerializer.Deserialize(
+                        value, SyncJsonContext.Default.DictionaryStringString);
+                }
+                catch (JsonException)
+                {
+                    return false;
+                }
+
+                if (styleLayouts is null)
+                {
+                    return false;
+                }
+
+                // 远端是不可信输入：脏样式/版式键逐条丢弃（与 CustomTimePresets 同一防御姿态），
+                // 存活条目按样式枚举序归位——Read 侧把整表序列化成 TEXT 做变更比对，乱序会打成假差异。
+                var acceptedLayouts = new Dictionary<string, string>();
+                foreach (var style in Enum.GetValues<SharePosterStyle>())
+                {
+                    if (styleLayouts.TryGetValue(SharePosterOptions.KeyOf(style), out var raw)
+                        && SharePosterOptions.ParseLayoutOrNull(raw) is { } layout)
+                    {
+                        acceptedLayouts[SharePosterOptions.KeyOf(style)] = SharePosterOptions.KeyOf(layout);
+                    }
+                }
+
+                if (acceptedLayouts.Count == 0 && styleLayouts.Count > 0)
+                {
+                    return false;
+                }
+
+                settings.SharePosterStyleLayouts = acceptedLayouts;
                 return true;
 
             case CustomTimePresets:

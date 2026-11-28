@@ -120,4 +120,72 @@ public sealed class SettingsSyncKeysTests
 
         settings.CustomTimePresets.Should().BeEmpty("空清单是合法的远端状态，不是坏编码");
     }
+
+    // ---- sharePosterStyleLayouts：远端是不可信输入，脏样式/版式键逐条丢弃 ----
+
+    [Fact]
+    public void SharePosterStyleLayouts_ValidEntries_AreWrittenInCanonicalOrder()
+    {
+        var settings = new AppSettings();
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.SharePosterStyleLayouts,
+                """{"rhythm":"landscape","overview":"portrait"}""")
+            .Should().BeTrue();
+
+        settings.SharePosterStyleLayouts.Keys.Should().Equal(
+            new[] { "overview", "rhythm" }, "按样式枚举序归位：Read 侧整表序列化做变更比对，乱序会打成假差异");
+        settings.SharePosterStyleLayouts["overview"].Should().Be("portrait");
+        settings.SharePosterStyleLayouts["rhythm"].Should().Be("landscape");
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_DirtyEntries_AreDropped()
+    {
+        var settings = new AppSettings();
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.SharePosterStyleLayouts,
+                """{"overview":"diagonal","slideshow":"portrait","heatmap":"landscape"}""")
+            .Should().BeTrue("站得住的条目照常采纳，只丢脏键");
+
+        settings.SharePosterStyleLayouts.Should().ContainSingle();
+        settings.SharePosterStyleLayouts["heatmap"].Should().Be("landscape");
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_AllEntriesDirty_IsRejected()
+    {
+        var settings = new AppSettings();
+        settings.SharePosterStyleLayouts["overview"] = "landscape";
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.SharePosterStyleLayouts, """{"slideshow":"diagonal"}""")
+            .Should().BeFalse("一条都站不住时不得拿空表覆盖本机");
+
+        settings.SharePosterStyleLayouts["overview"].Should().Be("landscape");
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_EmptyObject_ClearsLocal()
+    {
+        var settings = new AppSettings();
+        settings.SharePosterStyleLayouts["overview"] = "landscape";
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.SharePosterStyleLayouts, "{}").Should().BeTrue();
+
+        settings.SharePosterStyleLayouts.Should().BeEmpty("空表是合法的远端状态：全部样式走默认版式兜底");
+    }
+
+    [Fact]
+    public void SharePosterStyleLayouts_InvalidJson_IsRejected()
+    {
+        var settings = new AppSettings();
+        settings.SharePosterStyleLayouts["overview"] = "landscape";
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.SharePosterStyleLayouts, "{\"overview\":")
+            .Should().BeFalse("坏编码如实拒绝、保留本机值");
+
+        settings.SharePosterStyleLayouts["overview"].Should().Be("landscape");
+    }
 }
