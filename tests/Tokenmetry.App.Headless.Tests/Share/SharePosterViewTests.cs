@@ -935,6 +935,37 @@ public class SharePosterViewTests
     }
 
     /// <summary>
+    /// 信息卡托盘行之间必须有垂直气口：行高被 48px 品牌芯片撑满、行间原本零间距，
+    /// 芯片上下贴成一条连排色块。行距由 ItemsPanel 的 StackPanel Spacing 提供
+    /// （列表首尾不带气口，外围节奏仍归标题/divider 的 Margin），这里逐对量相邻芯片间隙。
+    /// </summary>
+    [AvaloniaFact]
+    public void Tray_rows_keep_a_vertical_gap_between_brand_chips()
+    {
+        var view = new SharePosterView { DataContext = TrayViewModel() };
+        var window = Host(view);
+        using var frame = ChartTestHelpers.RenderFrame(window);
+
+        var root = (Border)view.PosterRootControl;
+        var chips = root.GetVisualDescendants().OfType<Border>()
+            .Where(b => b.Classes.Contains("tray-chip") && b.IsVisible)
+            .OrderBy(b => b.TranslatePoint(default, root)!.Value.Y)
+            .ToList();
+
+        // Agent Top4 + 模型 Top3
+        Assert.Equal(7, chips.Count);
+        for (var i = 1; i < chips.Count; i++)
+        {
+            var prevBottom = chips[i - 1].TranslatePoint(default, root)!.Value.Y + chips[i - 1].Bounds.Height;
+            var top = chips[i].TranslatePoint(default, root)!.Value.Y;
+            Assert.True(top - prevBottom >= 8,
+                $"相邻芯片 {i - 1}/{i} 间隙只有 {top - prevBottom:0.#}px——行间气口丢失会贴成连排色块");
+        }
+
+        window.Close();
+    }
+
+    /// <summary>
     /// 海报配色跟随应用画板：钉住日间/夜间只决定取画板的哪一档（不是退回默认蓝）。
     /// 单档画板（Nord 只有夜间）没有日间档时，按画板字典既有约定回落默认画板的同名档。
     /// </summary>

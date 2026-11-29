@@ -886,6 +886,13 @@
                                    Text="{Binding SharePosterTrayByTokens, Source={x:Static loc:Translations.Instance}}"/>
                     </Grid>
                     <ItemsControl ItemsSource="{Binding TrayAgentRows}">
+                        <!-- 行间气口走 ItemsPanel Spacing（列表首尾不带）：区块标题贴首行、
+                             列表贴分隔线的外围节奏仍由各自的 Margin 独管。 -->
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="12"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SharePosterTrayRow">
                                 <Border Classes="tray-row">
@@ -926,6 +933,12 @@
                                    Text="{Binding SharePosterTrayByTokens, Source={x:Static loc:Translations.Instance}}"/>
                     </Grid>
                     <ItemsControl ItemsSource="{Binding TrayModelRows}">
+                        <!-- 同 Agent 列表：行间 12px 气口，首尾不带。 -->
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="12"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SharePosterTrayRow">
                                 <Border Classes="tray-row">
