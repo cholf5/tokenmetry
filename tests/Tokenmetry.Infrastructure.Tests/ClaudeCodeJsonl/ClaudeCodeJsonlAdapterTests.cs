@@ -188,6 +188,35 @@ public class ClaudeCodeJsonlAdapterTests : IDisposable
         result.Diagnostics.InvalidRecords.Should().Be(1); // 空 sessionId
     }
 
+    /// <summary>
+    /// 工具输出与附件里嵌的 "usage":{ 只是字符串命中，不是 usage 事件：按跳过计数，
+    /// 不能算 InvalidRecords 把整个源长期染成 Partial（真实数据冒烟定位）。
+    /// </summary>
+    [Fact]
+    public async Task Usage_marker_hits_without_payload_are_skipped_not_invalid()
+    {
+        var root = CreateTempRoot();
+        WriteSessionFile(root, "projects/project-a/session-a.jsonl",
+            """{"sessionId":"session-a","timestamp":"2026-06-20T10:00:00.000Z","message":{"id":"msg-ok","model":"claude","usage":{"input_tokens":10,"output_tokens":1}},"requestId":"req-ok"}""" + "\n"
+            + """{"parentUuid":null,"isSidechain":false,"type":"user","sessionId":"session-a","timestamp":"2026-06-20T10:00:01.000Z","uuid":"u-1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t-1","content":"read another jsonl"}]},"toolUseResult":{"usage":{"input_tokens":99,"output_tokens":1}}}""" + "\n"
+            + """{"type":"attachment","sessionId":"session-a","timestamp":"2026-06-20T10:00:02.000Z","uuid":"u-2","attachment":{"type":"file","usage":{"input_tokens":5}}}""" + "\n");
+        var adapter = new ClaudeCodeJsonlAdapter(configuredRoot: root);
+
+        var result = await adapter.ScanAsync();
+
+        result.Records.Should().ContainSingle();
+        result.Records.Single().MessageId.Should().Be("msg-ok");
+        result.Diagnostics.Status.Should().Be(ClaudeCodeScanStatus.Ok);
+        result.Diagnostics.MalformedLines.Should().Be(0);
+        result.Diagnostics.InvalidRecords.Should().Be(0); // 无负载的字符串命中不是无效 usage 记录
+        result.Diagnostics.LinesSkipped.Should().Be(2);
+
+        // 文件未变更的下一轮不能因为历史文件重新冒出 Partial。
+        var second = await adapter.ScanAsync();
+        second.Diagnostics.FilesRead.Should().Be(0);
+        second.Diagnostics.Status.Should().Be(ClaudeCodeScanStatus.Ok);
+    }
+
     /// <summary>TC-002: 重复运行幂等。</summary>
     [Fact]
     public async Task Repeated_scan_is_idempotent()

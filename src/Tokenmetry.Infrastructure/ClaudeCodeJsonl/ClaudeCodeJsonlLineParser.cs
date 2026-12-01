@@ -34,7 +34,8 @@ public partial class ClaudeCodeJsonlLineParser
     ];
 
     /// <summary>
-    /// 解析一行已通过 usage 标记检查的 JSON。返回 null 表示该记录无效（调用方计入 invalid 计数），
+    /// 解析一行已通过 usage 标记检查的 JSON。返回 null 表示该记录无效（调用方按
+    /// <see cref="HasUsagePayload"/> 区分「usage 负载非法」与「只是字符串命中」后分别计数）。
     /// JSON 结构错误由调用方在 <see cref="JsonDocument.Parse"/> 处理（malformed 计数）。
     /// </summary>
     public UsageRecord? Parse(JsonElement root, string fileSessionId, string projectPath, string sourceFile)
@@ -63,6 +64,29 @@ public partial class ClaudeCodeJsonlLineParser
 
         var entry = TryDeserialize(root, ClaudeCodeJsonContext.Default.RawUsageEntry);
         return entry is null ? null : Normalize(entry, fileSessionId, projectPath, sourceFile);
+    }
+
+    /// <summary>
+    /// usage 标记是廉价字符串预过滤（与 claude.rs USAGE_MARKER 一致），工具输出/附件里嵌入的
+    /// JSON 片段同样会命中。真正的 usage 事件必须真的挂着负载：直读行的 <c>message.usage</c>，
+    /// 或 agent progress 包装行的 <c>data.message.message.usage</c>。
+    /// 只影响诊断计数：字符串命中但无负载的行按跳过处理，不把源状态染成 Partial。
+    /// </summary>
+    public static bool HasUsagePayload(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (root.TryGetProperty("message", out var message)
+            && message.ValueKind == JsonValueKind.Object
+            && message.TryGetProperty("usage", out _))
+        {
+            return true;
+        }
+
+        return TryGetPointer(root, WrapperUsagePointer, out _);
     }
 
     /// <summary>

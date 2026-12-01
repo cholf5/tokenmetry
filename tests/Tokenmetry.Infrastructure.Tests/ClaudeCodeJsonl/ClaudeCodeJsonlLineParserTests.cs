@@ -178,6 +178,20 @@ public class ClaudeCodeJsonlLineParserTests
         ClaudeCodeJsonlLineParser.AgentName.Should().Be("Claude Code");
     }
 
+    [Theory]
+    [InlineData("""{"message":{"usage":{"input_tokens":1}}}""", true)]
+    [InlineData("""{"data":{"message":{"message":{"usage":{"input_tokens":1}}}}}""", true)]
+    [InlineData("""{"message":{"role":"user","content":"hi"},"toolUseResult":{"usage":{"input_tokens":1}}}""", false)]
+    [InlineData("""{"type":"attachment","attachment":{"usage":{"input_tokens":1}}}""", false)]
+    [InlineData("""{"data":{"message":{"message":null}}}""", false)]
+    [InlineData("""["usage"]""", false)]
+    public void Detects_real_usage_payload_behind_the_string_marker(string json, bool expected)
+    {
+        // 字符串标记只是廉价预过滤：工具输出/附件里的 "usage":{ 同样命中，但没有 usage 负载。
+        using var document = JsonDocument.Parse(json);
+        ClaudeCodeJsonlLineParser.HasUsagePayload(document.RootElement).Should().Be(expected);
+    }
+
     [Fact]
     public void Extracts_flat_nested_and_subagent_session_parts()
     {

@@ -103,6 +103,15 @@ public class ClaudeCodeJsonlAdapter : IClaudeCodeJsonlAdapter
             {
                 if (carriesUsage)
                 {
+                    // 命中字符串标记 ≠ usage 事件：工具输出/附件里嵌的 "usage":{ 会被廉价
+                    // 预过滤拉进来，解析器拒绝是正确的，但这不是「无效 usage 记录」。
+                    // 计入 invalid 会让整个源的诊断状态长期停在 Partial（真实数据冒烟定位）。
+                    if (!ClaudeCodeJsonlLineParser.HasUsagePayload(document.RootElement))
+                    {
+                        linesSkipped++;
+                        continue;
+                    }
+
                     var record = _lineParser.Parse(document.RootElement, fileSessionId, projectPath, path);
                     if (record is null)
                     {
