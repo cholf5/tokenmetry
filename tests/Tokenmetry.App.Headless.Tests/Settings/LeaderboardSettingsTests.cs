@@ -14,6 +14,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tokenmetry.App.Localization;
 using Tokenmetry.App.Services;
+using Tokenmetry.App.Update;
 using Tokenmetry.App.ViewModels;
 using Tokenmetry.App.Views;
 using Tokenmetry.App.Headless.Tests.Controls;
@@ -58,7 +59,9 @@ public sealed class LeaderboardSettingsTests
                 Seq: 1,
                 UsageFacts: new List<UsageFact>(),
                 SessionFacts: new List<SessionFact>(),
-                Devices: new List<SyncDeviceInfo>()));
+                Devices: new List<SyncDeviceInfo>(),
+                HasMore: false,
+                ServerVersion: UpdateChecker.CurrentVersion.TrimStart('v')));
 
         public Task<SyncDeviceListResponse> GetDevicesAsync(CancellationToken ct = default) =>
             Task.FromResult(new SyncDeviceListResponse(new List<SyncDeviceInfo>()));

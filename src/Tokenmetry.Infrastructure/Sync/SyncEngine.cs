@@ -91,9 +91,11 @@ public sealed class SyncEngine(IUsageStore store, Func<ISyncBackend?> backendPro
             hasMore = response.HasMore;
         }
 
-        // 能力闸门（I-056）：整份快照只在确认服务端支持时才推。版本为空（旧中继 / 社区后端未实现）
-        // 或低于 0.7.1 一律跳过——保持 lastPushedAt 原值（通常为 null），下一轮 pull 看到版本变化
+        // 能力闸门（I-056）：**只门控整份快照**。版本为空（旧中继 / 社区后端未实现）或低于
+        // 0.7.1 时跳过快照推送——保持 lastPushedAt 原值（通常为 null），下一轮 pull 看到版本变化
         // （用户升级中继后）自动恢复推送，无需手工复位游标。暂停期间仍拉取，跨设备数据不断更。
+        // 增量 push（lastPushedAt 非 null）不受此门控：0.7.0 中继仍可能合并 host 维度行，
+        // 必须先升中继——这是卡内明确保留的已知残余，见 known-limitations 18c。
         var snapshotRejected = fullSnapshot && !SyncProtocol.SupportsFullSnapshot(serverVersion);
 
         // push：只发上次推送游标之后、归属本机的行（值变化检测保证增量天然小）。

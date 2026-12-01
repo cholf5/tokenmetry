@@ -18,19 +18,21 @@ public partial class SettingsView : UserControl
     /// </summary>
     private async void CopyRelayUpgradeCommand_Click(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not SettingsViewModel viewModel
-            || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
-        {
-            return;
-        }
-
+        // TopLevel/Clipboard 的获取也可能在无显示服务器/平台受限时抛异常——一并兜住，
+        // 命令文本本身可选中复制，静默失败不影响用户。
         try
         {
+            if (DataContext is not SettingsViewModel viewModel
+                || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+            {
+                return;
+            }
+
             await clipboard.SetTextAsync(viewModel.RelayUpgradeCommandText);
         }
         catch
         {
-            // 剪贴板不可用（无显示服务器 / 平台限制）时保持静默：命令文本本身可选中复制。
+            // 剪贴板不可用时保持静默。
         }
     }
 }

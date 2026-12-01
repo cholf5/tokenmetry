@@ -47,16 +47,21 @@ public sealed class SettingsSyncBlockTests
         /// <summary>中继上报版本（I-056）；默认与客户端相同，null = 旧中继。</summary>
         public string? ServerVersion { get; set; } = UpdateChecker.CurrentVersion.TrimStart('v');
 
+        /// <summary>非 null 时 pull 抛异常（模拟首个同步就失败：401 / 离线）。</summary>
+        public Exception? PullFailure { get; set; }
+
         public Task PushAsync(SyncPushRequest request, CancellationToken ct = default) => Task.CompletedTask;
 
         public Task<SyncPullResponse> PullAsync(long sinceSeq, CancellationToken ct = default) =>
-            Task.FromResult(new SyncPullResponse(
-                Seq: 1,
-                UsageFacts: new List<UsageFact>(),
-                SessionFacts: new List<SessionFact>(),
-                Devices: new List<SyncDeviceInfo>(),
-                HasMore: false,
-                ServerVersion: ServerVersion));
+            PullFailure is { } failure
+                ? Task.FromException<SyncPullResponse>(failure)
+                : Task.FromResult(new SyncPullResponse(
+                    Seq: 1,
+                    UsageFacts: new List<UsageFact>(),
+                    SessionFacts: new List<SessionFact>(),
+                    Devices: new List<SyncDeviceInfo>(),
+                    HasMore: false,
+                    ServerVersion: ServerVersion));
 
         public Task<SyncDeviceListResponse> GetDevicesAsync(CancellationToken ct = default) =>
             Task.FromResult(new SyncDeviceListResponse(new List<SyncDeviceInfo>()));
@@ -638,6 +643,72 @@ public sealed class SettingsSyncBlockTests
         Assert.DoesNotContain(Translations.Instance.SyncRelayVersionOutdatedWarning, texts);
         Assert.DoesNotContain(Translations.Instance.SyncRelayVersionUnknownWarning, texts);
         Assert.DoesNotContain(Translations.Instance.SyncRelayVersionNewerWarning, texts);
+    }
+
+    /// <summary>I-056：中继版本低于客户端 → Outdated 告警 + 升级中继帮助。</summary>
+    [AvaloniaFact]
+    public async Task RelayVersion_Outdated_ShowsOutdatedWarningAndUpgradeHelp()
+    {
+        using var fixture = new SyncFixture();
+        fixture.Backend.ServerVersion = "0.0.1";
+        await fixture.SyncState.InitializeAsync();
+        var window = Show(fixture.ViewModel);
+
+        await EnableAsync(fixture);
+        await WaitForAsync(() => fixture.SyncState.RelayVersion is not null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.Equal("v0.0.1", fixture.ViewModel.RelayVersionDisplay);
+        Assert.True(fixture.ViewModel.IsRelayVersionWarningVisible);
+        Assert.True(fixture.ViewModel.IsRelayUpgradeHelpVisible);
+
+        var texts = VisibleTexts(window);
+        Assert.Contains(Translations.Instance.SyncRelayVersionOutdatedWarning, texts);
+        Assert.Contains(Translations.Instance.SyncCopyRelayUpgradeCommand, texts);
+    }
+
+    /// <summary>I-056：中继版本高于客户端 → Newer 告警，只引导更新应用，不提供中继降级/部署命令。</summary>
+    [AvaloniaFact]
+    public async Task RelayVersion_Newer_ShowsUpdateAppWarningWithoutRelayDowngrade()
+    {
+        using var fixture = new SyncFixture();
+        fixture.Backend.ServerVersion = "99.0.0";
+        await fixture.SyncState.InitializeAsync();
+        var window = Show(fixture.ViewModel);
+
+        await EnableAsync(fixture);
+        await WaitForAsync(() => fixture.SyncState.RelayVersion is not null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.Equal("v99.0.0", fixture.ViewModel.RelayVersionDisplay);
+        Assert.True(fixture.ViewModel.IsRelayVersionWarningVisible);
+        Assert.False(fixture.ViewModel.IsRelayUpgradeHelpVisible, "中继更新时不提供降级/部署命令");
+
+        var texts = VisibleTexts(window);
+        Assert.Contains(Translations.Instance.SyncRelayVersionNewerWarning, texts);
+        Assert.DoesNotContain(Translations.Instance.SyncCopyRelayUpgradeCommand, texts);
+    }
+
+    /// <summary>I-056：首次 pull 就失败（401/离线）不得把「还没连上」误报成「中继过旧」。</summary>
+    [AvaloniaFact]
+    public async Task RelayVersion_FirstPullFails_DoesNotSuggestRelayUpgrade()
+    {
+        using var fixture = new SyncFixture();
+        fixture.Backend.PullFailure = new HttpRequestException("401");
+        await fixture.SyncState.InitializeAsync();
+        var window = Show(fixture.ViewModel);
+
+        await EnableAsync(fixture);
+        await WaitForAsync(() => fixture.SyncState.LastError is not null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.False(fixture.SyncState.HasCompletedPull, "从未成功 pull");
+        Assert.Equal("—", fixture.ViewModel.RelayVersionDisplay);
+        Assert.False(fixture.ViewModel.IsRelayVersionWarningVisible, "连接失败不应引导用户升级中继");
+        Assert.DoesNotContain(Translations.Instance.SyncCopyRelayUpgradeCommand, VisibleTexts(window));
     }
 
     public void Dispose()

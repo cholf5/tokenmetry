@@ -555,6 +555,7 @@
                                 <SelectableTextBlock Classes="setting-hint" Text="{Binding RelayVersionDisplay}"/>
                                 <TextBlock Classes="setting-hint" TextWrapping="Wrap"
                                            Text="{Binding RelayVersionWarningText}"
+                                           Foreground="{DynamicResource AppAccentOrangeBrush}"
                                            IsVisible="{Binding IsRelayVersionWarningVisible}"/>
                                 <StackPanel Orientation="Horizontal" Spacing="12"
                                             IsVisible="{Binding IsRelayUpgradeHelpVisible}">

@@ -1151,8 +1151,8 @@ public partial class SettingsViewModel : ViewModelBase
     /// <summary>「复制升级命令」只复制这段文本（不执行任何命令；占位符由用户替换后自行部署）。</summary>
     public string RelayUpgradeCommandText { get; } = "scripts/deploy-relay.sh <user@host>";
 
-    /// <summary>升级文档入口（selfhost.md「版本与升级」）。</summary>
-    public string RelayUpgradeDocsUrl { get; } = UpdateAssets.SelfHostDocsUrl;
+    /// <summary>升级文档入口（selfhost.md「版本与升级」；仓库 slug 仍取 UpdateAssets 单一出处）。</summary>
+    public string RelayUpgradeDocsUrl { get; } = UpdateAssets.RepositoryUrl + "/blob/main/docs/selfhost.md";
 
     partial void OnIsSyncEnabledChanged(bool value)
     {
@@ -1275,12 +1275,22 @@ public partial class SettingsViewModel : ViewModelBase
         Dispatcher.UIThread.Post(() => _ = RefreshSyncStateAsync());
 
     /// <summary>
-    /// 中转版本投影（I-056）：Current 只显示版本；Outdated / Unknown 给出升级中继的告警与帮助；
+    /// 中转版本投影（I-056）：尚未成功 pull 时只显示占位符，不把「没连上 / 还没跑」误报成「中继过旧」；
+    /// Current 只显示版本；Outdated / Unknown 给出升级中继的告警与帮助（官方通道不提供自建部署命令）；
     /// Newer 引导更新应用（不提供中继降级）。语言切换时重算文案（OnTranslationsPropertyChanged）。
     /// </summary>
     private void ApplyRelayVersionProjection(SyncStateService syncState)
     {
-        RelayVersionDisplay = string.IsNullOrWhiteSpace(syncState.RelayVersion)
+        if (!syncState.HasCompletedPull)
+        {
+            RelayVersionDisplay = "—";
+            IsRelayVersionWarningVisible = false;
+            IsRelayUpgradeHelpVisible = false;
+            RelayVersionWarningText = null;
+            return;
+        }
+
+        RelayVersionDisplay = syncState.RelayVersionState == RelayVersionState.Unknown
             ? Translations.Instance.SyncRelayVersionUnknown
             : "v" + syncState.RelayVersion;
 
@@ -1288,12 +1298,12 @@ public partial class SettingsViewModel : ViewModelBase
         {
             case RelayVersionState.Outdated:
                 IsRelayVersionWarningVisible = true;
-                IsRelayUpgradeHelpVisible = true;
+                IsRelayUpgradeHelpVisible = !IsOfficialConnection;
                 RelayVersionWarningText = Translations.Instance.SyncRelayVersionOutdatedWarning;
                 break;
             case RelayVersionState.Unknown:
                 IsRelayVersionWarningVisible = true;
-                IsRelayUpgradeHelpVisible = true;
+                IsRelayUpgradeHelpVisible = !IsOfficialConnection;
                 RelayVersionWarningText = Translations.Instance.SyncRelayVersionUnknownWarning;
                 break;
             case RelayVersionState.Newer:

@@ -8,8 +8,9 @@ using Tokenmetry.Infrastructure.Cache;
 using Tokenmetry.Infrastructure.Sync;
 
 /// <summary>
-/// 同步引擎（relay 计划 Task 9 / 设计 A13、G3）：增量 push（游标之后本机行）→ pull 循环
-/// （hasMore 续拉）→ 远端落地 → 设备清单对账清退 → 游标推进；未开启时零出站。
+/// 同步引擎（relay 计划 Task 9 / 设计 A13、G3）：pull 循环（hasMore 续拉，拿到中继版本）→
+/// 增量 push（游标之后本机行；整份快照需版本确认）→ 远端落地 → 设备清单对账清退 → 游标推进；
+/// 未开启时零出站。
 /// </summary>
 public sealed class SyncEngineTests : IAsyncLifetime
 {

@@ -106,6 +106,12 @@ public sealed class SyncStateService : IDisposable
     /// <summary>中继版本相对客户端的判定（I-056）：设置页据此显示版本行与升级告警。默认 Unknown。</summary>
     public RelayVersionState RelayVersionState { get; private set; }
 
+    /// <summary>
+    /// 是否已完成过至少一轮成功 pull（I-056 版本投影用）：「尚未同步」与「同步过但中继不上报版本」
+    /// 必须区分——前者不应提示用户去升级中继。启用 / 关闭 / 换中继时复位。
+    /// </summary>
+    public bool HasCompletedPull { get; private set; }
+
     /// <summary>启动：装载本机设备 id/名字；开启中则建后端并触发首轮同步。</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
     {
@@ -322,6 +328,7 @@ public sealed class SyncStateService : IDisposable
     {
         RelayVersion = null;
         RelayVersionState = RelayVersionEvaluator.Evaluate(null, _clientVersion);
+        HasCompletedPull = false;
     }
 
     private void StartTimer()
@@ -407,6 +414,7 @@ public sealed class SyncStateService : IDisposable
             // 版本行不会因为一次网络抖动突然变成「未知」。
             if (result is not null)
             {
+                HasCompletedPull = true;
                 RelayVersion = result.ServerVersion;
                 RelayVersionState = RelayVersionEvaluator.Evaluate(RelayVersion, _clientVersion);
             }

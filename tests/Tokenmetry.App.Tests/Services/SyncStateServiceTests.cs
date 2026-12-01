@@ -275,6 +275,7 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
 
         service.RelayVersion.Should().BeNull();
         service.RelayVersionState.Should().Be(RelayVersionState.Unknown);
+        service.HasCompletedPull.Should().BeTrue("pull 成功过一次，才能把「无版本」判定为旧中继");
         service.LastError.Should().Be(Translations.Instance.SyncRelaySnapshotRejected);
         (await _store.GetSyncCursorAsync()).LastPushedAt.Should().BeNull("整份快照未被接受，游标保持 null");
     }
@@ -312,6 +313,7 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
 
         service.RelayVersion.Should().BeNull();
         service.RelayVersionState.Should().Be(RelayVersionState.Unknown);
+        service.HasCompletedPull.Should().BeFalse("关闭后重置：再开启要先成功 pull 才谈版本状态");
     }
 
     [Fact]

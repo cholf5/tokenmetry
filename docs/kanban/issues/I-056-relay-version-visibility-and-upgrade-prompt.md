@@ -71,15 +71,15 @@ blocked: none
 
 ## Acceptance Criteria
 
-- [ ] 中继：`/health` 返回 `version`；`SyncPullResponse.ServerVersion` 有值；旧库启动无迁移破坏
-- [ ] Core：`SyncPullResponse` / DTO source-gen 往返测试；旧 JSON 缺 `serverVersion` 反序列化为空
-- [ ] `SyncStateService`：每轮记录 `RelayVersion`，版本比较状态正确（Unknown/Outdated/Current/Newer）
-- [ ] `SyncEngine`：整份快照 + 旧中继场景不推进 `lastPushedAt`，回归测试锁定「升级中继后下一轮快照成功」
-- [ ] 设置页：已启用时显示「中转版本」；Outdated/Unknown/Newer 三种告警可见；复制升级命令按钮
-- [ ] i18n：简体中文为源，9 个语种全量覆盖；`TranslationsTests` 全绿
-- [ ] Headless：旧中继（无版本）告警行可见、新中继（当前版本）不显示告警
-- [ ] 文档：`docs/selfhost.md`「版本与升级」一节 + known-limitations 写明「旧版中继不返回版本」
-- [ ] 发版纪律：relay 与客户端同版本发布；本卡改动前先确认线上中继可升级
+- [x] 中继：`/health` 返回 `version`；`SyncPullResponse.ServerVersion` 有值；旧库启动无迁移破坏
+- [x] Core：`SyncPullResponse` / DTO source-gen 往返测试；旧 JSON 缺 `serverVersion` 反序列化为空
+- [x] `SyncStateService`：每轮记录 `RelayVersion`，版本比较状态正确（Unknown/Outdated/Current/Newer）
+- [x] `SyncEngine`：整份快照 + 旧中继场景不推进 `lastPushedAt`，回归测试锁定「升级中继后下一轮快照成功」
+- [x] 设置页：已启用时显示「中转版本」；Outdated/Unknown/Newer 三种告警可见；复制升级命令按钮
+- [x] i18n：简体中文为源，9 个语种全量覆盖；`TranslationsTests` 全绿
+- [x] Headless：旧中继（无版本）告警行可见、新中继（当前版本）不显示告警；Outdated/Newer 分支也有断言
+- [x] 文档：`docs/selfhost.md`「版本与升级」一节 + known-limitations 写明「旧版中继不返回版本」
+- [x] 发版纪律：relay 与客户端同版本发布（release.sh/CI 已强制）；部署侧仍需按新版本重推 relay 二进制/镜像（现网 tag v0.7.1 构建不含版本上报）
 
 ## 明确不做
 
@@ -113,3 +113,12 @@ blocked: none
 - 文档：`docs/selfhost.md` 新增「版本与升级」；`known-limitations` 18b 补 I-056 状态并新增 18c「旧版中继不返回版本」。
 - 验证：`dotnet build Tokenmetry.sln` 0 warning / 0 error；`dotnet test Tokenmetry.sln` 全绿（Core 308、Infrastructure 895、Relay 85、App 635、App.Headless 721、Plugins 152、Reconciliation 50 passed / 19 skipped）。
 - 未做：客户端远程升级中继、中继降级/回滚、完整协议协商矩阵（卡内明确不做）。
+
+### 2026-12-01 第三方独立审计后的修正
+
+- 审计结论：无 Blocker/High；修正 Medium 1/3、Low 1/3/4/5/6/8 与相关 Nit。
+- 文档口径：明确「版本上报从包含本卡的构建开始」——现网 tag v0.7.1 构建不上报版本，必须用新版本重推 relay 二进制/镜像；增量 push 仍不受版本闸门保护，列为已知残余（known-limitations 18c / selfhost「版本与升级」）。
+- UI：新增 `HasCompletedPull`，首次成功 pull 前只显示占位符，不把「没连上/还没跑」误报成「中继过旧」；官方通道不显示自建部署命令；告警改用橙色强调；剪贴板获取纳入异常兜底。
+- 测试：补 Outdated/Newer headless 用例；`LeaderboardSettingsTests` 的 fake 改为上报当前版本，避免整组用例跑在「旧中继、快照被拒」状态。
+- Nit：relay 版本格式化防 `Build == -1`；不可解析版本显示「未知」；引擎/测试注释与实现对齐；AC 全部勾选。
+- 未处理（需单独决策）：CI 自动构建/推送 `ghcr.io` 中继镜像。

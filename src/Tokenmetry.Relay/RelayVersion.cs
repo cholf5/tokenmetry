@@ -7,8 +7,13 @@ namespace Tokenmetry.Relay;
 /// </summary>
 internal static class RelayVersion
 {
-    public static string Current { get; } =
-        typeof(RelayVersion).Assembly.GetName().Version is { } version
-            ? version.ToString(3)
-            : "0.0.0";
+    public static string Current { get; } = Format(typeof(RelayVersion).Assembly.GetName().Version);
+
+    /// <summary>三段格式化；理论上 AssemblyVersion 只有两段（Build == -1）时退回两段，避免 ToString(3) 抛异常。</summary>
+    private static string Format(Version? version) => version switch
+    {
+        null => "0.0.0",
+        { Build: >= 0 } => version.ToString(3),
+        _ => version.ToString(2),
+    };
 }
