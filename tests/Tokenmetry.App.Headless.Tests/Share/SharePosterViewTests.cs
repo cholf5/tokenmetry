@@ -63,14 +63,21 @@ public class SharePosterViewTests
         SharePosterProjectMask mask = SharePosterProjectMask.Off)
     {
         var day = new DateOnly(2026, 10, 17);
+        // 非单日窗口跟随 30 天 fixture 的实际日期：写死字面量会随日历漂出窗口，
+        // 热力图测试从 2026-12-01 起区间内只剩补零日，变成时间炸弹。
+        var daily = DailyWithCache();
+        var startDay = singleDay
+            ? day
+            : DateOnly.ParseExact(daily[0].Day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var endDay = singleDay
+            ? day
+            : DateOnly.ParseExact(daily[^1].Day, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var request = new SharePosterRequest(
             layout, theme, mask,
-            singleDay ? day : new DateOnly(2026, 1, 28),
-            singleDay ? day : new DateOnly(2026, 11, 2),
+            startDay,
+            endDay,
             style ?? (singleDay ? SharePosterStyle.Tray : SharePosterStyle.Overview),
             Margin: margin);
-
-        var daily = DailyWithCache();
 
         var data = SharePosterSnapshot.Build(
             request,
