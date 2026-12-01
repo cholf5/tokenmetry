@@ -1,0 +1,271 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    x:Class="Tokenmetry.App.Styles.Themes.Horizon">
+
+<!--
+    Horizon 画板（Dark）：ThemeService 按 settings.ThemePalette 运行期换入。
+    Horizon 官方主题（github.com/jolaleye/horizon-theme-vscode）：bg #1c1e26、bg-alt #232530、fg #d5d8da、comment #6c6f93 + 七强调色。
+    由 scripts/generate-theme-palettes.py 生成，勿手改；改色请改脚本内画板定义后重跑。
+    x:Class = 编译期 XAML + 同名 code-behind（ThemeService 类型化实例化）；不要去掉——
+    运行期 AvaloniaXamlLoader.Load(Uri) 带 RequiresUnreferencedCode，AOT 发布直接 IL2026。
+-->
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <!-- Horizon Dark：Horizon 官方主题（github.com/jolaleye/horizon-theme-vscode）：bg #1c1e26、bg-alt #232530、fg #d5d8da、comment #6c6f93 + 七强调色。
+                 由 scripts/generate-theme-palettes.py 生成（对比度纪律已逐项断言），勿手改；
+                 重跑脚本再生。海报令牌（AppPoster*）与图表系列色刻意不在本画板——
+                 海报表面吃画板，但专用可视化令牌与数据语义色全画板恒定，见 docs/design/design-tokens.md。 -->
+            <!-- 页面底 -->
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#1c1e26"/>
+            <!-- 面板 -->
+            <SolidColorBrush x:Key="AppPanelBrush" Color="#232530"/>
+            <!-- 次面板 -->
+            <SolidColorBrush x:Key="AppPanelAltBrush" Color="#2e303e"/>
+            <!-- 描边 -->
+            <SolidColorBrush x:Key="AppLineBrush" Color="#3d3f54"/>
+            <!-- 正文 -->
+            <SolidColorBrush x:Key="AppTextBrush" Color="#d5d8da"/>
+            <!-- 次要文字 -->
+            <SolidColorBrush x:Key="AppMutedTextBrush" Color="#8f92ad"/>
+            <!-- 强调蓝 -->
+            <SolidColorBrush x:Key="AppAccentBlueBrush" Color="#26bbd9"/>
+            <!-- 强调青 -->
+            <SolidColorBrush x:Key="AppAccentCyanBrush" Color="#59e1e3"/>
+            <!-- 强调紫 -->
+            <SolidColorBrush x:Key="AppAccentPurpleBrush" Color="#b877db"/>
+            <!-- 强调绿 -->
+            <SolidColorBrush x:Key="AppAccentGreenBrush" Color="#29d398"/>
+            <!-- 强调橙 -->
+            <SolidColorBrush x:Key="AppAccentOrangeBrush" Color="#fab795"/>
+            <!-- 强调红 -->
+            <SolidColorBrush x:Key="AppAccentRedBrush" Color="#ea5f7f"/>
+            <!-- 卡片表面（145° 渐变，与默认画板同构） -->
+            <LinearGradientBrush x:Key="AppCardBackgroundBrush" StartPoint="10.058%,-7.043%" EndPoint="89.942%,107.043%">
+                <GradientStop Color="#20222c" Offset="0"/>
+                <GradientStop Color="#1e2029" Offset="1"/>
+            </LinearGradientBrush>
+            <!-- 卡片描边 -->
+            <SolidColorBrush x:Key="AppCardLineBrush" Color="#2e303e"/>
+            <!-- 链接 -->
+            <SolidColorBrush x:Key="AppLinkBrush" Color="#26bbd9"/>
+            <!-- chip 底 -->
+            <SolidColorBrush x:Key="AppChipBackgroundBrush" Color="#1d343f"/>
+            <!-- chip 文字 -->
+            <SolidColorBrush x:Key="AppChipTextBrush" Color="#26bbd9"/>
+            <!-- mini 进度条轨道 -->
+            <SolidColorBrush x:Key="AppMiniTrackBrush" Color="#2e303e"/>
+            <!-- KPI 顶标签 -->
+            <SolidColorBrush x:Key="AppKpiTitleBrush" Color="#a8abbf"/>
+            <SolidColorBrush x:Key="AppIconChipBlueBackgroundBrush" Color="#1f4755"/>
+            <SolidColorBrush x:Key="AppIconChipBlueForegroundBrush" Color="#37c0dc"/>
+            <SolidColorBrush x:Key="AppIconChipAmberBackgroundBrush" Color="#564643"/>
+            <SolidColorBrush x:Key="AppIconChipAmberForegroundBrush" Color="#fab795"/>
+            <SolidColorBrush x:Key="AppIconChipPurpleBackgroundBrush" Color="#453555"/>
+            <SolidColorBrush x:Key="AppIconChipPurpleForegroundBrush" Color="#c997e4"/>
+            <SolidColorBrush x:Key="AppIconChipGreenBackgroundBrush" Color="#1f4d44"/>
+            <SolidColorBrush x:Key="AppIconChipGreenForegroundBrush" Color="#29d398"/>
+            <SolidColorBrush x:Key="AppIconChipNeutralBackgroundBrush" Color="#333541"/>
+            <SolidColorBrush x:Key="AppIconChipNeutralForegroundBrush" Color="#c0c3cc"/>
+            <!-- 侧栏 -->
+            <SolidColorBrush x:Key="AppSidebarBackgroundBrush" Color="#171820"/>
+            <!-- 顶栏 -->
+            <SolidColorBrush x:Key="AppTopbarBackgroundBrush" Color="#1a1c24"/>
+            <!-- 导航前景（未选中） -->
+            <SolidColorBrush x:Key="AppNavForegroundBrush" Color="#8f92ad"/>
+            <!-- 导航选中底 -->
+            <SolidColorBrush x:Key="AppNavActiveBackgroundBrush" Color="#333657"/>
+            <!-- 导航选中字 -->
+            <SolidColorBrush x:Key="AppNavActiveForegroundBrush" Color="#26bbd9"/>
+            <!-- 导航指示条 -->
+            <SolidColorBrush x:Key="AppNavActiveIndicatorBrush" Color="#26bbd9"/>
+            <!-- 导航悬停底 -->
+            <SolidColorBrush x:Key="AppNavHoverBackgroundBrush" Color="#282a38"/>
+            <!-- 导航静息（同 hover RGB 的 0 alpha，BrushTransition 起点） -->
+            <SolidColorBrush x:Key="AppNavRestBackgroundBrush" Color="#00282a38"/>
+            <!-- 图表网格 -->
+            <SolidColorBrush x:Key="AppChartGridLineBrush" Color="#262835"/>
+            <!-- 图表轴线 -->
+            <SolidColorBrush x:Key="AppChartAxisLineBrush" Color="#34374a"/>
+            <!-- 首启遮罩（页面底 90% 不透明） -->
+            <SolidColorBrush x:Key="AppOverlayScrimBrush" Color="#e61c1e26"/>
+            <!-- banner 活动底 -->
+            <SolidColorBrush x:Key="AppBannerActiveBackgroundBrush" Color="#1f3444"/>
+            <!-- banner 活动线 -->
+            <SolidColorBrush x:Key="AppBannerActiveLineBrush" Color="#2f5065"/>
+            <!-- banner 告警底 -->
+            <SolidColorBrush x:Key="AppBannerWarnBackgroundBrush" Color="#352b1f"/>
+            <!-- banner 告警线 -->
+            <SolidColorBrush x:Key="AppBannerWarnLineBrush" Color="#66512f"/>
+            <!-- 滚动条滑块 -->
+            <SolidColorBrush x:Key="AppScrollBarThumbBrush" Color="#41445f"/>
+            <!-- 滚动条悬停 -->
+            <SolidColorBrush x:Key="AppScrollBarThumbHoverBrush" Color="#5a5e7a"/>
+            <!-- 品牌色表面文字（恒白） -->
+            <SolidColorBrush x:Key="AppOnBrandForegroundBrush" Color="#ffffff"/>
+            <!-- 弹窗毛玻璃面（panel 90% 不透明） -->
+            <SolidColorBrush x:Key="AppPopoverCardBackgroundBrush" Color="#e6232530"/>
+            <!-- 弹窗外投影色 -->
+            <Color x:Key="AppPopoverShadowColor">#000000</Color>
+            <!-- Semi 控件别名键覆盖：Semi.Avalonia v12.1 的控件 ControlTheme 只消费控件别名键（Themes/{Light,Dark}/{Control}.axaml 用 StaticResource 烤死的语义值），覆盖别名键是 Semi 原生控件跟随本画板的唯一通道；对 design-tokens.md §1「Semi* 禁止覆盖」的有意识例外（覆盖既有键、非新增键）。白名单 = 应用实际使用的控件族，逐键核对自 v12.1.0.1 源码；语义值由画板主值派生。 -->
+            <SolidColorBrush x:Key="WindowDefaultBackground" Color="#1c1e26"/>
+            <SolidColorBrush x:Key="WindowDefaultForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="DefaultForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="TextBoxTextCaretBrush" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="TextBoxDefaultBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="TextBoxPointeroverBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="TextBoxPressedBackground" Color="#34363d"/>
+            <SolidColorBrush x:Key="TextBoxFocusBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="TextBoxForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="TextBoxPlaceholderForeground" Color="#8f92ad"/>
+            <SolidColorBrush x:Key="TextBoxInnerForeground" Color="#8f92ad"/>
+            <SolidColorBrush x:Key="TextBoxDisabledBackground" Color="#292b33"/>
+            <SolidColorBrush x:Key="TextBoxDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="TextBoxBorderedDefaultBorderBrush" Color="#25272f"/>
+            <SolidColorBrush x:Key="TextBoxBorderedPointeroverBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="TextBoxSelectionForeground" Color="#ffffff"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorPlaceHolderForeground" Color="#8f92ad"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorPointeroverBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorFocusBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorPressedBackground" Color="#34363d"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorDisabledBackground" Color="#292b33"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorDisabledBorderBrush" Color="#292b33"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorFocusBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorPressedBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="ComboBoxIconDefaultForeground" Color="#8f92ad"/>
+            <SolidColorBrush x:Key="ComboBoxIconPointeroverForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxIconPressedForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxIconDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="ComboBoxDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="ComboBoxPopupBackground" Color="#232530"/>
+            <SolidColorBrush x:Key="ComboBoxPopupBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="ComboBoxItemForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxItemPointeroverForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxItemPointeroverBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="ComboBoxItemFocusForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxItemFocusBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="ComboBoxItemPressedForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxItemPressedBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="ComboBoxItemSelectedForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ComboBoxItemSelectedBackground" Color="#244a5a"/>
+            <SolidColorBrush x:Key="ComboBoxItemSelectedPointeroverBackground" Color="#285465"/>
+            <SolidColorBrush x:Key="ComboBoxItemSelectedDisabledBackground" Color="#292b33"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorBorderedBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorBorderedPointeroverBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorBorderedFocusBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="ComboBoxSelectorBorderedPressedBorderBrush" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="AutoCompleteBoxPopupBackground" Color="#232530"/>
+            <SolidColorBrush x:Key="AutoCompleteBoxPopupBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="CheckBoxForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="CheckBoxDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="CheckBoxGlyphFill" Color="#ffffff"/>
+            <SolidColorBrush x:Key="CheckBoxDefaultBorderBrush" Color="#616477"/>
+            <SolidColorBrush x:Key="CheckBoxPointeroverBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="CheckBoxPointeroverBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="CheckBoxPressedBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="CheckBoxPressedBorderBrush" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedDefaultBackground" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedDefaultBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedPointeroverBackground" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedPointeroverBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedPressedBackground" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedPressedBorderBrush" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="CheckBoxDefaultDisabledBackground" Color="#292b33"/>
+            <SolidColorBrush x:Key="CheckBoxDefaultDisabledBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedDisabledBackground" Color="#206577"/>
+            <SolidColorBrush x:Key="CheckBoxCheckedDisabledBorderBrush" Color="#206577"/>
+            <SolidColorBrush x:Key="CheckBoxCardCheckedBackground" Color="#244a5a"/>
+            <SolidColorBrush x:Key="CheckBoxCardCheckedBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="CheckBoxCardCheckedDisabledBorderBrush" Color="#206577"/>
+            <SolidColorBrush x:Key="CheckBoxCardPointeroverBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="CheckBoxCardPressedBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="CheckBoxCardCheckedPointeroverBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="CheckBoxCardCheckedPressedBorderBrush" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="ToggleButtonPrimaryIndeterminateBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="ToggleButtonSecondaryIndeterminateBorderBrush" Color="#59e1e3"/>
+            <SolidColorBrush x:Key="ToggleButtonTertiaryIndeterminateBorderBrush" Color="#b9bcc8"/>
+            <SolidColorBrush x:Key="ToolTipBackground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ToolTipForeground" Color="#1c1e26"/>
+            <SolidColorBrush x:Key="FlyoutBackground" Color="#232530"/>
+            <SolidColorBrush x:Key="FlyoutForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="FlyoutBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="ListBoxItemDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="ListBoxItemPointeroverForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ListBoxItemPointeroverBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="ListBoxItemPressedForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ListBoxItemPressedBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="ListBoxItemSelectedForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="ListBoxItemSelectedBackground" Color="#244a5a"/>
+            <SolidColorBrush x:Key="ListBoxItemSelectedPointeroverBackground" Color="#285465"/>
+            <SolidColorBrush x:Key="ListBoxItemSelectedDisabledBackground" Color="#292b33"/>
+            <SolidColorBrush x:Key="NotificationCardBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="NotificationCardBackground" Color="#232530"/>
+            <SolidColorBrush x:Key="NotificationCardInformationIconForeground" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="NotificationCardSuccessIconForeground" Color="#29d398"/>
+            <SolidColorBrush x:Key="NotificationCardWarningIconForeground" Color="#fab795"/>
+            <SolidColorBrush x:Key="NotificationCardErrorIconForeground" Color="#ea5f7f"/>
+            <SolidColorBrush x:Key="NotificationCardTitleForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="NotificationCardMessageForeground" Color="#b9bcc8"/>
+            <SolidColorBrush x:Key="NotificationCardLightInformationBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="NotificationCardLightInformationBackground" Color="#244a5a"/>
+            <SolidColorBrush x:Key="NotificationCardLightSuccessBorderBrush" Color="#29d398"/>
+            <SolidColorBrush x:Key="NotificationCardLightSuccessBackground" Color="#24504a"/>
+            <SolidColorBrush x:Key="NotificationCardLightWarningBorderBrush" Color="#fab795"/>
+            <SolidColorBrush x:Key="NotificationCardLightWarningBackground" Color="#594a49"/>
+            <SolidColorBrush x:Key="NotificationCardLightErrorBorderBrush" Color="#ea5f7f"/>
+            <SolidColorBrush x:Key="NotificationCardLightErrorBackground" Color="#553444"/>
+            <SolidColorBrush x:Key="DataValidationErrorsForeground" Color="#ea5f7f"/>
+            <SolidColorBrush x:Key="DataValidationErrorsBackground" Color="#553444"/>
+            <SolidColorBrush x:Key="DataValidationErrorsBorderBrush" Color="#553444"/>
+            <SolidColorBrush x:Key="DataValidationErrorsPointeroverBackground" Color="#5e394b"/>
+            <SolidColorBrush x:Key="DataValidationErrorsPointeroverBorderBrush" Color="#5e394b"/>
+            <SolidColorBrush x:Key="DataValidationErrorsPressedBackground" Color="#683f53"/>
+            <SolidColorBrush x:Key="DataValidationErrorsPressedBorderBrush" Color="#683f53"/>
+            <SolidColorBrush x:Key="DataValidationErrorsSelectedBackground" Color="#553444"/>
+            <SolidColorBrush x:Key="DataValidationErrorsSelectedBorderBrush" Color="#ea5f7f"/>
+            <SolidColorBrush x:Key="DataValidationErrorsPointerOverBackground" Color="#5e394b"/>
+            <SolidColorBrush x:Key="DataValidationErrorsPointerOverBorderBrush" Color="#5e394b"/>
+            <SolidColorBrush x:Key="ButtonDefaultPrimaryForeground" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="ButtonDefaultSecondaryForeground" Color="#59e1e3"/>
+            <SolidColorBrush x:Key="ButtonDefaultTertiaryForeground" Color="#b9bcc8"/>
+            <SolidColorBrush x:Key="ButtonDefaultSuccessForeground" Color="#29d398"/>
+            <SolidColorBrush x:Key="ButtonDefaultWarningForeground" Color="#fab795"/>
+            <SolidColorBrush x:Key="ButtonDefaultDangerForeground" Color="#ea5f7f"/>
+            <SolidColorBrush x:Key="ButtonDefaultDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="ButtonDefaultBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="ButtonDefaultPointeroverBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="ButtonDefaultPressedBackground" Color="#34363d"/>
+            <SolidColorBrush x:Key="ButtonSolidForeground" Color="#ffffff"/>
+            <SolidColorBrush x:Key="ButtonSolidPrimaryBackground" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="ButtonSolidPrimaryPointeroverBackground" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="ButtonSolidPrimaryPressedBackground" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="ButtonSolidPrimaryBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="ButtonSolidPrimaryPointeroverBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="ButtonSolidPrimaryPressedBorderBrush" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="MenuFlyoutBackground" Color="#232530"/>
+            <SolidColorBrush x:Key="MenuFlyoutBorderBrush" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="MenuItemForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="MenuItemSeparatorBackground" Color="#3d3f54"/>
+            <SolidColorBrush x:Key="MenuItemPointeroverForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="MenuItemPointeroverBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="MenuItemPressedBackground" Color="#2d2f36"/>
+            <SolidColorBrush x:Key="MenuItemInputGestureTextForeground" Color="#8f92ad"/>
+            <SolidColorBrush x:Key="MenuItemExpandIconForeground" Color="#8f92ad"/>
+            <SolidColorBrush x:Key="MenuItemExpandIconOpenForeground" Color="#d5d8da"/>
+            <SolidColorBrush x:Key="MenuItemDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="MenuItemDisabledInputGestureTextForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="MenuItemDisabledExpandIconForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="SliderTrackForeground" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="SliderTrackBackground" Color="#25272f"/>
+            <SolidColorBrush x:Key="SliderThumbBackground" Color="#ffffff"/>
+            <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="#26bbd9"/>
+            <SolidColorBrush x:Key="SliderThumbPointeroverBorderBrush" Color="#51c9e1"/>
+            <SolidColorBrush x:Key="SliderThumbPressedBorderBrush" Color="#7dd6e8"/>
+            <SolidColorBrush x:Key="SliderTickForeground" Color="#616477"/>
+            <SolidColorBrush x:Key="SliderTrackDisabledForeground" Color="#6f7277"/>
+            <SolidColorBrush x:Key="SliderThumbDisabledBorderBrush" Color="#206577"/>
+            <SolidColorBrush x:Key="SliderTrackDisabledBackground" Color="#292b33"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

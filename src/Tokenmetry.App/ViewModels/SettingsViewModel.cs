@@ -48,7 +48,7 @@ public sealed class ThemeOption : ObservableObject
 /// <summary>
 /// 外观画板选项（Value 对应 AppSettings.ThemePalette / ThemePaletteCatalog.Id），机制同
 /// <see cref="ThemeOption"/>。默认画板名经 Translations 取串；其余是画板专名——各语种同值
-/// 不翻译（同语言名自名不翻译的惯例）。每项带 5 条画板本色色带：十个画板仅凭名字分不出气质，
+/// 不翻译（同语言名自名不翻译的惯例）。每项带 5 条画板本色色带：十四套画板仅凭名字分不出气质，
 /// 色带是「挑画板」这件事真正的决策依据。
 /// </summary>
 public sealed class PaletteOption : ObservableObject
@@ -98,6 +98,11 @@ public sealed class PaletteOption : ObservableObject
         "one" => "One",
         "ayu" => "Ayu",
         "kanagawa" => "Kanagawa",
+        "everforest" => "Everforest",
+        "flexoki" => "Flexoki",
+        "horizon" => "Horizon",
+        "iceberg" => "Iceberg",
+        "nightowl" => "Night Owl",
         _ => Value,
     };
 

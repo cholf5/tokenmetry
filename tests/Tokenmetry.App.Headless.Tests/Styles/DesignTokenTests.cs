@@ -529,6 +529,11 @@ public class DesignTokenTests
         ["One"] = [ThemeVariant.Light, ThemeVariant.Dark],
         ["Ayu"] = [ThemeVariant.Light, ThemeVariant.Dark],
         ["Kanagawa"] = [ThemeVariant.Dark],
+        ["Everforest"] = [ThemeVariant.Light, ThemeVariant.Dark],
+        ["Flexoki"] = [ThemeVariant.Light, ThemeVariant.Dark],
+        ["Horizon"] = [ThemeVariant.Dark],
+        ["Iceberg"] = [ThemeVariant.Dark],
+        ["NightOwl"] = [ThemeVariant.Dark],
     };
 
     /// <summary>画板必须覆盖的 Semi 控件别名键（每族至少钉住关键键，逐键核对自

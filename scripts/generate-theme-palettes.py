@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-# 应用画板（主题皮肤）生成器：四套可选画板的单一事实来源。
+# 应用画板（主题皮肤）生成器：全部可选画板的单一事实来源。
 #
-# 产物：src/Tokenmetry.App/Styles/Themes/{Nord,Dracula,Solarized,Gruvbox}.axaml（x:Class 编译期 XAML）
+# 产物：src/Tokenmetry.App/Styles/Themes/{画板名}.axaml（x:Class 编译期 XAML）
 #       及同名 .axaml.cs code-behind（类型化实例化，AOT 零 IL 警告纪律，见 ThemeService）。
 # 每个文件 = ResourceDictionary.ThemeDictionaries（Light/Dark 各一份，仅该画板支持的模式），
 # 内含两类资源：
@@ -701,6 +701,191 @@ PALETTES = {
             "scroll": {"thumb": "#54546d", "hover": "#727169"},
             "banner": {"active_bg": "#223249", "active_line": "#2d4f67",
                        "warn_bg": "#3a3025", "warn_line": "#6e5637"},
+            "popover_shadow": "#a6000000",
+        },
+    },
+    "everforest": {
+        "file": "Everforest",
+        "modes": ["light", "dark"],
+        "source": "Everforest 官方色板（github.com/sainnhe/everforest）：medium 档 bg0-bg5 灰阶 + "
+                  "fg #5c6a72（亮）/ #d3c6aa（暗）+ red/orange/green/aqua/blue/purple 七强调色",
+        "light": {
+            # bg0 主底、bg1 面板、bg2 次面板、bg5 线（Everforest 亮色 paper 底）
+            "bg": "#fdf6e3", "panel": "#f4f0d9", "panel_alt": "#efebd4", "line": "#d8d3ba",
+            # 正文 fg #5c6a72、次要 gray2 #829181
+            "text": "#5c6a72", "muted": "#829181",
+            "accents": {
+                "blue": "#3a94c5", "cyan": "#35a77c", "purple": "#df69ba",
+                "green": "#8da101", "orange": "#f57d26", "red": "#f85552",
+            },
+            "card": ("#fffbf0", "#fbf6e4"), "card_line": "#e6e2cc",
+            "link": None,
+            "chip": None,
+            "mini_track": "#e6e2cc",
+            "kpi_title": "#6f7b74",
+            "sidebar": "#f4f0d9", "topbar": "#f8f4e1",
+            "nav": {"fg": None, "active_bg": None, "active_fg": None, "hover": "#e6e2cc"},
+            "chart": {"grid": "#e6e2cc", "axis": "#d8d3ba"},
+            "scroll": {"thumb": "#c9c4ae", "hover": "#a8a894"},
+            "banner": {"active_bg": None, "active_line": None,
+                       "warn_bg": "#f6e7c8", "warn_line": "#dcc28c"},
+            "popover_shadow": "#40000000",
+        },
+        "dark": {
+            # bg0 主底、bg1 面板、bg2 次面板、bg3 线（medium 对比）
+            "bg": "#2d353b", "panel": "#343f44", "panel_alt": "#3d484d", "line": "#475258",
+            # 正文 fg #d3c6aa、次要 gray2 #9da9a0
+            "text": "#d3c6aa", "muted": "#9da9a0",
+            "accents": {
+                "blue": "#7fbbb3", "cyan": "#83c092", "purple": "#d699b6",
+                "green": "#a7c080", "orange": "#e69875", "red": "#e67e80",
+            },
+            "card": ("#333d43", "#303a40"), "card_line": "#414c51",
+            "link": None,
+            "chip": None,
+            "mini_track": "#3d484d",
+            "kpi_title": "#b8bda8",
+            # 外壳取 bg0 再深一档（Everforest 深绿底）
+            "sidebar": "#232a2e", "topbar": "#283135",
+            "nav": {"fg": None, "active_bg": "#3f4b50", "active_fg": None, "hover": "#333d43"},
+            "chart": {"grid": "#384347", "axis": "#475258"},
+            "scroll": {"thumb": "#4f585e", "hover": "#6a746c"},
+            "banner": {"active_bg": "#2f3b3f", "active_line": "#46585a",
+                       "warn_bg": "#40382a", "warn_line": "#6d5c38"},
+            "popover_shadow": "#a6000000",
+        },
+    },
+    "flexoki": {
+        "file": "Flexoki",
+        "modes": ["light", "dark"],
+        "source": "Flexoki 官方色板（stephango.com/flexoki）：paper #fffcf0 / black #100f0f 双底 + "
+                  "base 灰阶（base-100/150/200，tx-2 #6f6e69 / #878580）+ 八强调色",
+        "light": {
+            # paper 主底、base-50 面板、base-100 次面板、base-150 线
+            "bg": "#fffcf0", "panel": "#f2f0e5", "panel_alt": "#e6e4d9", "line": "#dad8ce",
+            # 正文 ink #100f0f、次要 tx-2 #6f6e69
+            "text": "#100f0f", "muted": "#6f6e69",
+            "accents": {
+                "blue": "#205ea6", "cyan": "#24837b", "purple": "#5e409d",
+                "green": "#66800b", "orange": "#bc5215", "red": "#af3029",
+            },
+            "card": ("#fffefa", "#faf8ec"), "card_line": "#e6e4d9",
+            "link": None,
+            "chip": None,
+            "mini_track": "#e6e4d9",
+            "kpi_title": "#5c5b57",
+            "sidebar": "#f2f0e5", "topbar": "#f7f5eb",
+            "nav": {"fg": None, "active_bg": None, "active_fg": None, "hover": "#e6e4d9"},
+            "chart": {"grid": "#e6e4d9", "axis": "#cecdc3"},
+            "scroll": {"thumb": "#c8c6bb", "hover": "#a8a69d"},
+            "banner": {"active_bg": None, "active_line": None,
+                       "warn_bg": "#f6ecd2", "warn_line": "#ddc794"},
+            "popover_shadow": "#40000000",
+        },
+        "dark": {
+            # black 主底、base-950 面板、base-900 次面板、base-800 线
+            "bg": "#100f0f", "panel": "#1c1b1a", "panel_alt": "#282726", "line": "#403e3c",
+            # 正文 tx #cecdc3、次要 tx-2 #878580
+            "text": "#cecdc3", "muted": "#878580",
+            "accents": {
+                "blue": "#4385be", "cyan": "#3aa99f", "purple": "#8b7ec8",
+                "green": "#879a39", "orange": "#da702c", "red": "#d14d41",
+            },
+            "card": ("#171615", "#131211"), "card_line": "#2b2a28",
+            "link": None,
+            "chip": None,
+            "mini_track": "#282726",
+            "kpi_title": "#9f9d96",
+            "sidebar": "#0b0a0a", "topbar": "#0d0c0c",
+            "nav": {"fg": None, "active_bg": "#232220", "active_fg": None, "hover": "#1a1918"},
+            "chart": {"grid": "#1c1b1a", "axis": "#343331"},
+            "scroll": {"thumb": "#343331", "hover": "#4b4a47"},
+            "banner": {"active_bg": "#1b2224", "active_line": "#2b3a40",
+                       "warn_bg": "#2b230f", "warn_line": "#5c4715"},
+            "popover_shadow": "#a6000000",
+        },
+    },
+    "horizon": {
+        "file": "Horizon",
+        "modes": ["dark"],
+        "source": "Horizon 官方主题（github.com/jolaleye/horizon-theme-vscode）：bg #1c1e26、"
+                  "bg-alt #232530、fg #d5d8da、comment #6c6f93 + 七强调色",
+        "dark": {
+            # bg 主底、bg-alt 面板、选区再进一档、line 取面板与选区之间
+            "bg": "#1c1e26", "panel": "#232530", "panel_alt": "#2e303e", "line": "#3d3f54",
+            "text": "#d5d8da", "muted": "#8f92ad",
+            "accents": {
+                "blue": "#26bbd9", "cyan": "#59e1e3", "purple": "#b877db",
+                "green": "#29d398", "orange": "#fab795", "red": "#e95678",
+            },
+            "card": ("#20222c", "#1e2029"), "card_line": "#2e303e",
+            "link": None,
+            "chip": None,
+            "mini_track": "#2e303e",
+            "kpi_title": "#a8abbf",
+            # 外壳取 bg 再深一档
+            "sidebar": "#171820", "topbar": "#1a1c24",
+            "nav": {"fg": None, "active_bg": "#333657", "active_fg": None, "hover": "#282a38"},
+            "chart": {"grid": "#262835", "axis": "#34374a"},
+            "scroll": {"thumb": "#3d4059", "hover": "#5a5e7a"},
+            "banner": {"active_bg": "#1f3444", "active_line": "#2f5065",
+                       "warn_bg": "#352b1f", "warn_line": "#66512f"},
+            "popover_shadow": "#a6000000",
+        },
+    },
+    "iceberg": {
+        "file": "Iceberg",
+        "modes": ["dark"],
+        "source": "Iceberg 官方色板（github.com/cocopon/iceberg.vim）：bg #161821、bg-alt #1e2132、"
+                  "fg #c6c8d1、comment #6b7089 + red/orange/yellow/green/cyan/blue/purple 七强调色",
+        "dark": {
+            # bg 主底、bg-alt 面板、选区再进一档（#272c3a 附近）、line 取面板的提亮阶
+            "bg": "#161821", "panel": "#1e2132", "panel_alt": "#272c3a", "line": "#323950",
+            "text": "#c6c8d1", "muted": "#8a90ad",
+            "accents": {
+                "blue": "#84a0c6", "cyan": "#89b8c2", "purple": "#a093c7",
+                "green": "#b4be82", "orange": "#e2a478", "red": "#e27878",
+            },
+            "card": ("#1b1f2e", "#181c29"), "card_line": "#2a3044",
+            "link": None,
+            "chip": None,
+            "mini_track": "#272c3a",
+            "kpi_title": "#a6acc6",
+            # 外壳取 bg 再深一档（Iceberg 冷夜底）
+            "sidebar": "#101218", "topbar": "#13151d",
+            "nav": {"fg": None, "active_bg": "#2b3350", "active_fg": None, "hover": "#212638"},
+            "chart": {"grid": "#232839", "axis": "#323950"},
+            "scroll": {"thumb": "#3d4663", "hover": "#59627f"},
+            "banner": {"active_bg": "#1e2a3a", "active_line": "#33475e",
+                       "warn_bg": "#33302a", "warn_line": "#5f5642"},
+            "popover_shadow": "#a6000000",
+        },
+    },
+    "nightowl": {
+        "file": "NightOwl",
+        "modes": ["dark"],
+        "source": "Night Owl 官方主题（github.com/sdras/night-owl-vscode-theme）：bg #011627、"
+                  "fg #d6deeb、comment #637777 + red/orange/yellow/green/cyan/blue/purple 七强调色",
+        "dark": {
+            # bg 主底、navy 面板、次面板、line 取面板与选区（#1d3b53）之间
+            "bg": "#011627", "panel": "#0b2035", "panel_alt": "#112b43", "line": "#1d3b53",
+            "text": "#d6deeb", "muted": "#8fa3b8",
+            "accents": {
+                "blue": "#82aaff", "cyan": "#7fdbca", "purple": "#c792ea",
+                "green": "#addb67", "orange": "#f78c6c", "red": "#ef5350",
+            },
+            "card": ("#072036", "#041b2e"), "card_line": "#15344c",
+            "link": None,
+            "chip": None,
+            "mini_track": "#112b43",
+            "kpi_title": "#a8bdd3",
+            # 外壳取 bg 再深一档（Night Owl 深蓝底）
+            "sidebar": "#010f1d", "topbar": "#05192a",
+            "nav": {"fg": None, "active_bg": "#173a56", "active_fg": None, "hover": "#0d2940"},
+            "chart": {"grid": "#0d2a42", "axis": "#1d3b53"},
+            "scroll": {"thumb": "#24455f", "hover": "#3a5f7d"},
+            "banner": {"active_bg": "#0d2f49", "active_line": "#1f4a6b",
+                       "warn_bg": "#33291a", "warn_line": "#63502c"},
             "popover_shadow": "#a6000000",
         },
     },

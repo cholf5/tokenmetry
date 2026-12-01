@@ -131,7 +131,7 @@
                             </ToolTip.Tip>
                         </TextBlock>
                         <!-- 画板下拉：每项前带该画板本色的 5 条色带（底 / 面板 / 蓝 / 紫 / 橙）。
-                             十个画板只读名字分不出气质，色带让选择回到「看颜色」；右侧档位徽标
+                             十四套画板只读名字分不出气质，色带让选择回到「看颜色」；右侧档位徽标
                              （仅深色 / 仅浅色）把「这套画板缺哪一档」提前到选中之前，
                              且收起后的选中框用同一模板，所以不展开也能看到。 -->
                         <ComboBox Grid.Row="0" Grid.Column="1"
@@ -171,7 +171,8 @@
                         </ComboBox>
 
                         <!-- 模式（画板 × 模式两维的模式维）：三张常驻图卡，卡面用所选画板的真色。
-                             单档画板（Nord/Dracula/Tokyo Night/Kanagawa 只有夜间）不可用的卡压暗而非隐藏
+                             单档画板（Nord/Dracula/Tokyo Night/Kanagawa/Horizon/Iceberg/Night Owl
+                             只有夜间）不可用的卡压暗而非隐藏
                              （位置不跳动），原因由下方说明行给出——置灰的控件不说话，说明行一直在。 -->
                         <TextBlock Grid.Row="1" Grid.Column="0" Classes="setting-label"
                                    Text="{Binding ThemeModeLabel, Source={x:Static loc:Translations.Instance}}">

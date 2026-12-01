@@ -92,10 +92,36 @@ public static class ThemePaletteCatalog
             ["#1f1f28", "#2a2a37", "#7e9cd8", "#a08cbf", "#ffa066"],
             []);
 
+    public static ThemePaletteInfo Everforest { get; } =
+        new("everforest", ["light", "dark", "system"], () => new Styles.Themes.Everforest(),
+            ["#2d353b", "#343f44", "#7fbbb3", "#d699b6", "#e69875"],
+            ["#fdf6e3", "#f4f0d9", "#2c7096", "#ba288c", "#ad4d08"]);
+
+    public static ThemePaletteInfo Flexoki { get; } =
+        new("flexoki", ["light", "dark", "system"], () => new Styles.Themes.Flexoki(),
+            ["#100f0f", "#1c1b1a", "#4b8ac1", "#8b7ec8", "#da702c"],
+            ["#fffcf0", "#f2f0e5", "#205ea6", "#5e409d", "#b34e14"]);
+
+    public static ThemePaletteInfo Horizon { get; } =
+        new("horizon", ["dark"], () => new Styles.Themes.Horizon(),
+            ["#1c1e26", "#232530", "#26bbd9", "#b877db", "#fab795"],
+            []);
+
+    public static ThemePaletteInfo Iceberg { get; } =
+        new("iceberg", ["dark"], () => new Styles.Themes.Iceberg(),
+            ["#161821", "#1e2132", "#84a0c6", "#a093c7", "#e2a478"],
+            []);
+
+    public static ThemePaletteInfo NightOwl { get; } =
+        new("nightowl", ["dark"], () => new Styles.Themes.NightOwl(),
+            ["#011627", "#0b2035", "#82aaff", "#c792ea", "#f78c6c"],
+            []);
+
     /// <summary>全部画板（顺序即设置页下拉展示顺序，默认画板恒在首位）。</summary>
     public static IReadOnlyList<ThemePaletteInfo> All { get; } =
         [Default, Nord, Dracula, Solarized, Gruvbox,
-         Catppuccin, TokyoNight, One, Ayu, Kanagawa];
+         Catppuccin, TokyoNight, One, Ayu, Kanagawa,
+         Everforest, Flexoki, Horizon, Iceberg, NightOwl];
 
     /// <summary>画板偏好解析：未知/空值如实回落默认画板（与 Theme/Language 的未知值处理同风格，
     /// 不会让 settings.json 整体失效）。</summary>
