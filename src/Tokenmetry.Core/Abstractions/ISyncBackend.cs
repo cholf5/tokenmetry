@@ -11,7 +11,12 @@ public interface ISyncBackend
     /// <summary>推送归属设备的行增量（服务端按 (device, PK) LWW 落库并发号 seq）。</summary>
     Task PushAsync(SyncPushRequest request, CancellationToken ct = default);
 
-    /// <summary>拉取账号内其他设备的行增量（seq 之后）与全设备清单。</summary>
+    /// <summary>
+    /// 拉取账号内其他设备的行增量（seq 之后）与全设备清单。
+    /// <b>整份快照能力</b>：响应必须带上 <see cref="SyncPullResponse.ServerVersion"/>（三段版本号，≥ 0.7.1）；
+    /// 缺失按「不支持 <see cref="SyncPushRequest.FullSnapshot"/>」处理，引擎会跳过整份快照推送并保持推送
+    /// 游标可重试（I-056）——社区实现不填该字段将永远无法推进首次全量快照。
+    /// </summary>
     Task<SyncPullResponse> PullAsync(long sinceSeq, CancellationToken ct = default);
 
     Task<SyncDeviceListResponse> GetDevicesAsync(CancellationToken ct = default);

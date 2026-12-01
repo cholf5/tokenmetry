@@ -122,3 +122,9 @@ blocked: none
 - 测试：补 Outdated/Newer headless 用例；`LeaderboardSettingsTests` 的 fake 改为上报当前版本，避免整组用例跑在「旧中继、快照被拒」状态。
 - Nit：relay 版本格式化防 `Build == -1`；不可解析版本显示「未知」；引擎/测试注释与实现对齐；AC 全部勾选。
 - 未处理（需单独决策）：CI 自动构建/推送 `ghcr.io` 中继镜像。
+
+### 2026-12-01 Noria 侧复核
+
+- 逐文件复核协议 / 引擎 / 应用层 / UI / i18n / 文档与测试；七套测试逐项目跑完全绿：Core 308、Infrastructure 895（3 skipped）、Relay 85、App 635、App.Headless 721、Plugins 152、Reconciliation 50（19 skipped），合计 2846 passed / 0 failed。
+- 补充两处非功能性：`ISyncBackend.PullAsync` 契约注释写明「必须上报 `ServerVersion`，否则整份快照永远推不出去」，避免社区实现踩坑；`SyncEngineTests` 一处方法大括号格式对齐。
+- 唯一未闭项仍是本卡已登记的「CI 不自动构建/推送 `ghcr.io` 中继镜像」；本机走 systemd 裸机部署，不受影响。

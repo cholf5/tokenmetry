@@ -179,7 +179,8 @@ public sealed class SyncEngineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RunOnce_purges_remote_device_copies_when_its_epoch_changes()    {
+    public async Task RunOnce_purges_remote_device_copies_when_its_epoch_changes()
+    {
         var backend = new FakeBackend();
         var engine = new SyncEngine(_store, () => backend);
         var t1 = new DateTimeOffset(2026, 6, 19, 10, 0, 0, TimeSpan.Zero);
