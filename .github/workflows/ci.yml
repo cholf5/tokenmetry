@@ -66,6 +66,7 @@ permissions:
 env:
   DOTNET_VERSION: "10.0.x"
   APP_PROJECT: src/Tokenmetry.App/Tokenmetry.App.csproj
+  RELAY_PROJECT: src/Tokenmetry.Relay/Tokenmetry.Relay.csproj
 
 jobs:
   test:
@@ -90,6 +91,12 @@ jobs:
         run: |
           VERSION=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$APP_PROJECT" | head -1 | tr -d '[:space:]')
           [ -n "$VERSION" ] || { echo "cannot read <Version> from $APP_PROJECT" >&2; exit 1; }
+          # Relay and client ship the same version (I-056): the relay reports this value in
+          # /health and pull responses, and clients compare their own version against it.
+          RELAY_VERSION=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$RELAY_PROJECT" | head -1 | tr -d '[:space:]')
+          [ -n "$RELAY_VERSION" ] || { echo "cannot read <Version> from $RELAY_PROJECT" >&2; exit 1; }
+          [ "$RELAY_VERSION" = "$VERSION" ] || {
+            echo "relay <Version>$RELAY_VERSION must equal app <Version>$VERSION" >&2; exit 1; }
           case "$GITHUB_REF" in
             refs/tags/v*)
               TAG=${GITHUB_REF_NAME#v}

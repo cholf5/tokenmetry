@@ -33,8 +33,9 @@ if (!string.IsNullOrEmpty(bootstrapToken))
     await RelayDatabase.BootstrapSharedAccountAsync(database, bootstrapToken);
 }
 
-// 匿名健康检查（自建编排用）；/api/* 全部要求 Bearer。
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+// 匿名健康检查（自建编排用）；/api/* 全部要求 Bearer。version = 中继程序集版本（I-056：
+// 客户端据此判断是否支持整份快照、设置页显示「中转版本」；版本号不敏感）。
+app.MapGet("/health", () => Results.Ok(new { status = "ok", version = RelayVersion.Current }));
 
 // CORS 必须先于 Bearer 中间件：预检 OPTIONS 不带凭据，须由 CORS 中间件短路应答而非落 401。
 // 未带策略名的 UseCors 只对挂了 RequireCors 元数据的端点生效——其余端点直通、不加任何 CORS 头。

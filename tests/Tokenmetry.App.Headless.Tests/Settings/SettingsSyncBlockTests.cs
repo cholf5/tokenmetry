@@ -15,6 +15,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tokenmetry.App.Localization;
 using Tokenmetry.App.Services;
+using Tokenmetry.App.Update;
 using Tokenmetry.App.ViewModels;
 using Tokenmetry.App.Views;
 using Tokenmetry.App.Headless.Tests.Controls;
@@ -43,6 +44,9 @@ public sealed class SettingsSyncBlockTests
     {
         public int RemoveCount;
 
+        /// <summary>中继上报版本（I-056）；默认与客户端相同，null = 旧中继。</summary>
+        public string? ServerVersion { get; set; } = UpdateChecker.CurrentVersion.TrimStart('v');
+
         public Task PushAsync(SyncPushRequest request, CancellationToken ct = default) => Task.CompletedTask;
 
         public Task<SyncPullResponse> PullAsync(long sinceSeq, CancellationToken ct = default) =>
@@ -50,7 +54,9 @@ public sealed class SettingsSyncBlockTests
                 Seq: 1,
                 UsageFacts: new List<UsageFact>(),
                 SessionFacts: new List<SessionFact>(),
-                Devices: new List<SyncDeviceInfo>()));
+                Devices: new List<SyncDeviceInfo>(),
+                HasMore: false,
+                ServerVersion: ServerVersion));
 
         public Task<SyncDeviceListResponse> GetDevicesAsync(CancellationToken ct = default) =>
             Task.FromResult(new SyncDeviceListResponse(new List<SyncDeviceInfo>()));
@@ -563,6 +569,75 @@ public sealed class SettingsSyncBlockTests
                 right <= panel.Bounds.Width + 0.5,
                 $"「{button.Content}」越出同步面板右缘：{right:F1} > {panel.Bounds.Width:F1}");
         }
+    }
+
+    private static async Task EnableAsync(SyncFixture fixture)
+    {
+        fixture.ViewModel.SyncEndpointInput = "http://127.0.0.1:8080";
+        fixture.ViewModel.SyncTokenInput = "relay-token";
+        await fixture.ViewModel.EnableSyncCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static List<string?> VisibleTexts(Window window) =>
+        window.GetVisualDescendants()
+            .Where(ChartTestHelpers.IsEffectivelyVisible)
+            .Select(v => v switch
+            {
+                SelectableTextBlock selectable => selectable.Text,
+                TextBlock text => text.Text,
+                _ => null,
+            })
+            .Where(t => t is not null)
+            .ToList();
+
+    /// <summary>I-056：旧中继不返回版本 → 显示「未知」+ 升级中继告警 + 复制命令/文档入口。</summary>
+    [AvaloniaFact]
+    public async Task RelayVersion_OldRelay_ShowsWarningAndUpgradeHelp()
+    {
+        using var fixture = new SyncFixture();
+        fixture.Backend.ServerVersion = null;
+        await fixture.SyncState.InitializeAsync();
+        var window = Show(fixture.ViewModel);
+
+        await EnableAsync(fixture);
+        await WaitForAsync(() => fixture.ViewModel.IsRelayVersionWarningVisible);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.Equal(Translations.Instance.SyncRelayVersionUnknown, fixture.ViewModel.RelayVersionDisplay);
+        Assert.Equal(Translations.Instance.SyncRelaySnapshotRejected, fixture.SyncState.LastError);
+
+        var texts = VisibleTexts(window);
+        Assert.Contains(Translations.Instance.SyncRelayVersion, texts);
+        Assert.Contains(Translations.Instance.SyncRelayVersionUnknownWarning, texts);
+        Assert.Contains(Translations.Instance.SyncCopyRelayUpgradeCommand, texts);
+        Assert.Contains(Translations.Instance.SyncRelayUpgradeDocs, texts);
+    }
+
+    /// <summary>I-056：中继版本与客户端相同 → 显示版本号，不出现任何告警。</summary>
+    [AvaloniaFact]
+    public async Task RelayVersion_Current_ShowsVersionWithoutWarning()
+    {
+        using var fixture = new SyncFixture();
+        fixture.Backend.ServerVersion = UpdateChecker.CurrentVersion.TrimStart('v');
+        await fixture.SyncState.InitializeAsync();
+        var window = Show(fixture.ViewModel);
+
+        await EnableAsync(fixture);
+        await WaitForAsync(() => fixture.SyncState.RelayVersion is not null);
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        Assert.Equal("v" + UpdateChecker.CurrentVersion.TrimStart('v'), fixture.ViewModel.RelayVersionDisplay);
+        Assert.False(fixture.ViewModel.IsRelayVersionWarningVisible, "版本一致时不显示告警");
+        Assert.False(fixture.ViewModel.IsRelayUpgradeHelpVisible);
+
+        var texts = VisibleTexts(window);
+        Assert.Contains(Translations.Instance.SyncRelayVersion, texts);
+        Assert.DoesNotContain(Translations.Instance.SyncRelayVersionOutdatedWarning, texts);
+        Assert.DoesNotContain(Translations.Instance.SyncRelayVersionUnknownWarning, texts);
+        Assert.DoesNotContain(Translations.Instance.SyncRelayVersionNewerWarning, texts);
     }
 
     public void Dispose()

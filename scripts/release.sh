@@ -49,6 +49,9 @@ done
 echo "$VERSION" | grep -Eq '^([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-9]*)$' || { echo "版本号须为 x.y.z 三段数字：${VERSION}" >&2; exit 1; }
 
 PROJECT=src/Tokenmetry.App/Tokenmetry.App.csproj
+# 中继版本必须与客户端同版本发布（I-056）：/health 与 pull 响应上报的版本是客户端判断
+# 「是否支持整份快照」「中转版本是否落后」的唯一依据，发版时两个 csproj 一起提升。
+RELAY_PROJECT=src/Tokenmetry.Relay/Tokenmetry.Relay.csproj
 TAG=v$VERSION
 
 [ "$(git symbolic-ref --short HEAD)" = main ] || { echo "不在 main 分支" >&2; exit 1; }
@@ -67,6 +70,8 @@ git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "本地已存在
 
 CUR=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$PROJECT" | head -1 | tr -d '[:space:]')
 [ -n "$CUR" ] || { echo "无法从 $PROJECT 读取 <Version>" >&2; exit 1; }
+RELAY_CUR=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$RELAY_PROJECT" | head -1 | tr -d '[:space:]')
+[ -n "$RELAY_CUR" ] || { echo "无法从 $RELAY_PROJECT 读取 <Version>" >&2; exit 1; }
 
 # 手写发版说明：CI 的 release 步骤优先 --notes-file，缺文件才回落 --generate-notes。
 # 首个版本（没有上一个 tag）缺文件时，Release 会把全部提交历史按合抖出来，所以这里早提示。
@@ -78,21 +83,23 @@ if [ "$SKIP_TEST" != true ]; then
   dotnet test Tokenmetry.sln --nologo -v q || { echo "本地测试失败，中止" >&2; exit 1; }
 fi
 
-if [ "$CUR" != "$VERSION" ]; then
+if [ "$CUR" != "$VERSION" ] || [ "$RELAY_CUR" != "$VERSION" ]; then
   # Replace <Version>, writing through a temp file for BSD/GNU sed compat.
   # mktemp next to the project (not /tmp) so the final mv is an atomic
   # same-volume rename; chmod restores the csproj's 644 since mktemp creates
   # 0600. The EXIT trap clears a leftover temp file when sed/verify fails —
   # after a successful rename it is a no-op.
-  TMP=$(mktemp "$PROJECT.tmp.XXXXXX")
-  trap 'rm -f "$TMP"' EXIT
-  sed "s#\(<Version>\)[^<]*\(</Version>\)#\1$VERSION\2#" "$PROJECT" > "$TMP"
-  chmod 644 "$TMP"
-  mv "$TMP" "$PROJECT"
-  NEW=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$PROJECT" | head -1 | tr -d '[:space:]')
-  [ "$NEW" = "$VERSION" ] || { echo "版本替换校验失败：期望 ${VERSION}，实得 ${NEW}" >&2; exit 1; }
+  for target in "$PROJECT" "$RELAY_PROJECT"; do
+    TMP=$(mktemp "$target.tmp.XXXXXX")
+    trap 'rm -f "$TMP"' EXIT
+    sed "s#\(<Version>\)[^<]*\(</Version>\)#\1$VERSION\2#" "$target" > "$TMP"
+    chmod 644 "$TMP"
+    mv "$TMP" "$target"
+    NEW=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$target" | head -1 | tr -d '[:space:]')
+    [ "$NEW" = "$VERSION" ] || { echo "版本替换校验失败（${target}）：期望 ${VERSION}，实得 ${NEW}" >&2; exit 1; }
+  done
 
-  git add "$PROJECT"
+  git add "$PROJECT" "$RELAY_PROJECT"
   git commit -m "chore: 版本提升至 ${VERSION}（scripts/release.sh 自动提交，发版 tag ${TAG} 与之配套，CI 校验两者一致）"
 else
   echo "csproj 已是 ${VERSION}，跳过 bump 提交，直接打 tag"

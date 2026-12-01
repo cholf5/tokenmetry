@@ -17,6 +17,9 @@ public static class UpdateAssets
     /// <summary>仓库 LICENSE 文件直链（关于面板「许可」行出口，I-041；默认分支 main）。</summary>
     public const string LicenseUrl = $"https://github.com/{Repository}/blob/main/LICENSE";
 
+    /// <summary>自建中继部署与升级文档（设置页「中转版本」告警的文档出口，I-056）。</summary>
+    public const string SelfHostDocsUrl = $"https://github.com/{Repository}/blob/main/docs/selfhost.md";
+
     /// <summary>浏览器打开的 Release 列表页——无网络细节可诊断时的逃生口。</summary>
     public static string ReleasesPageUrl => $"https://github.com/{Repository}/releases";
 

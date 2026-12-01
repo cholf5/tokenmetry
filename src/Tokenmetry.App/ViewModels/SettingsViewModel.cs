@@ -924,6 +924,12 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasSingleModeNote));
 
         SharePosterOptions.RefreshLabels();
+
+        // 中转版本告警文案随语言重译（版本号本身不翻译）。
+        if (_syncState is not null)
+        {
+            ApplyRelayVersionProjection(_syncState);
+        }
     }
 
     private static ThemeOption ResolveThemeOption(string? preference)
@@ -1124,6 +1130,30 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     private bool _isRemoveConfirmVisible;
 
+    // ── 中转版本（I-056）：启用后显示中继自报版本；落后/未知/过新分别告警 ──
+
+    /// <summary>「中转版本」显示值（vX.Y.Z；旧中继未上报 = 翻译后的「未知」）。</summary>
+    [ObservableProperty]
+    private string _relayVersionDisplay = string.Empty;
+
+    /// <summary>版本告警文案（空 = 不显示）。</summary>
+    [ObservableProperty]
+    private string? _relayVersionWarningText;
+
+    /// <summary>是否显示版本告警（Outdated / Unknown / Newer）。</summary>
+    [ObservableProperty]
+    private bool _isRelayVersionWarningVisible;
+
+    /// <summary>是否显示「复制升级命令 + 文档」这一组中继升级帮助（仅 Outdated / Unknown）。</summary>
+    [ObservableProperty]
+    private bool _isRelayUpgradeHelpVisible;
+
+    /// <summary>「复制升级命令」只复制这段文本（不执行任何命令；占位符由用户替换后自行部署）。</summary>
+    public string RelayUpgradeCommandText { get; } = "scripts/deploy-relay.sh <user@host>";
+
+    /// <summary>升级文档入口（selfhost.md「版本与升级」）。</summary>
+    public string RelayUpgradeDocsUrl { get; } = UpdateAssets.SelfHostDocsUrl;
+
     partial void OnIsSyncEnabledChanged(bool value)
     {
         // 投影回写（RefreshSyncStateAsync）不触发动作；用户拨动开关 = 启用/关闭动作。
@@ -1188,6 +1218,8 @@ public partial class SettingsViewModel : ViewModelBase
                 ? string.Empty
                 : syncState.LastRunAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
+            ApplyRelayVersionProjection(syncState);
+
             var rows = new ObservableCollection<SyncDeviceRowVM>();
             if (syncState.IsEnabled)
             {
@@ -1241,6 +1273,41 @@ public partial class SettingsViewModel : ViewModelBase
 
     private void OnSyncStateChanged() =>
         Dispatcher.UIThread.Post(() => _ = RefreshSyncStateAsync());
+
+    /// <summary>
+    /// 中转版本投影（I-056）：Current 只显示版本；Outdated / Unknown 给出升级中继的告警与帮助；
+    /// Newer 引导更新应用（不提供中继降级）。语言切换时重算文案（OnTranslationsPropertyChanged）。
+    /// </summary>
+    private void ApplyRelayVersionProjection(SyncStateService syncState)
+    {
+        RelayVersionDisplay = string.IsNullOrWhiteSpace(syncState.RelayVersion)
+            ? Translations.Instance.SyncRelayVersionUnknown
+            : "v" + syncState.RelayVersion;
+
+        switch (syncState.RelayVersionState)
+        {
+            case RelayVersionState.Outdated:
+                IsRelayVersionWarningVisible = true;
+                IsRelayUpgradeHelpVisible = true;
+                RelayVersionWarningText = Translations.Instance.SyncRelayVersionOutdatedWarning;
+                break;
+            case RelayVersionState.Unknown:
+                IsRelayVersionWarningVisible = true;
+                IsRelayUpgradeHelpVisible = true;
+                RelayVersionWarningText = Translations.Instance.SyncRelayVersionUnknownWarning;
+                break;
+            case RelayVersionState.Newer:
+                IsRelayVersionWarningVisible = true;
+                IsRelayUpgradeHelpVisible = false;
+                RelayVersionWarningText = Translations.Instance.SyncRelayVersionNewerWarning;
+                break;
+            default:
+                IsRelayVersionWarningVisible = false;
+                IsRelayUpgradeHelpVisible = false;
+                RelayVersionWarningText = null;
+                break;
+        }
+    }
 
     /// <summary>「显示令牌」：把访问令牌从掩码展开为明文（显式动作，不默认泄露）。</summary>
     [RelayCommand]

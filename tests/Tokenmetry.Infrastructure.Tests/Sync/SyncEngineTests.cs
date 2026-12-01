@@ -57,7 +57,8 @@ public sealed class SyncEngineTests : IAsyncLifetime
         public List<long> PullSequences { get; } = new();
 
         public Func<long, SyncPullResponse> PullResponder { get; set; } =
-            since => new SyncPullResponse(0, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo>(), false);
+            since => new SyncPullResponse(
+                0, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo>(), false, "0.7.1");
 
         public int DeviceListQueries;
 
@@ -119,15 +120,72 @@ public sealed class SyncEngineTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RunOnce_purges_remote_device_copies_when_its_epoch_changes()
+    public async Task RunOnce_FullSnapshot_OldRelay_DoesNotPush_AndKeepsPushCursor()
     {
+        // I-056：旧中继不返回版本 = 不认识 FullSnapshot。推出去会被当普通增量静默吞掉，
+        // 旧行永久留存；所以本轮不推、推送游标保持 null，只拉不推，等升级后自动补推。
+        await _store.UpsertUsageFactsAsync(new List<UsageFact>
+        {
+            new() { Day = "2026-06-19", Grain = UsageFactGrain.Full, TotalTokens = 10 },
+        });
+        var backend = new FakeBackend
+        {
+            PullResponder = _ => new SyncPullResponse(
+                4, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo>(), false),
+        };
+        var engine = new SyncEngine(_store, () => backend);
+
+        var result = await engine.RunOnceAsync();
+
+        result.Should().NotBeNull();
+        result!.SnapshotRejected.Should().BeTrue();
+        result.ServerVersion.Should().BeNull();
+        backend.PushCount.Should().Be(0, "版本未知/过旧时不得把整份快照推给旧中继");
+        var cursor = await _store.GetSyncCursorAsync();
+        cursor.LastPushedAt.Should().BeNull("游标不推进，下一轮仍会重试整份快照");
+        cursor.LastPullSeq.Should().Be(4, "暂停的只是推送，拉取照常推进");
+    }
+
+    [Fact]
+    public async Task RunOnce_FullSnapshot_AfterRelayUpgrade_PushesAndAdvances()
+    {
+        // 回归锁定：旧中继期跳过快照后，用户升级中继 → 下一轮 pull 看到新版本 → 自动补推整份快照，
+        // 无需关开同步或手工复位游标。
+        await _store.UpsertUsageFactsAsync(new List<UsageFact>
+        {
+            new() { Day = "2026-06-19", Grain = UsageFactGrain.Full, TotalTokens = 10 },
+        });
+        var backend = new FakeBackend
+        {
+            PullResponder = _ => new SyncPullResponse(
+                4, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo>(), false),
+        };
+        var engine = new SyncEngine(_store, () => backend);
+
+        var rejected = await engine.RunOnceAsync();
+        rejected!.SnapshotRejected.Should().BeTrue();
+        backend.PushCount.Should().Be(0);
+
+        backend.PullResponder = _ => new SyncPullResponse(
+            5, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo>(), false, "0.7.1");
+        var accepted = await engine.RunOnceAsync();
+
+        accepted!.SnapshotRejected.Should().BeFalse();
+        accepted.ServerVersion.Should().Be("0.7.1");
+        backend.LastPush.Should().NotBeNull("升级后补推整份快照");
+        backend.LastPush!.FullSnapshot.Should().BeTrue();
+        (await _store.GetSyncCursorAsync()).LastPushedAt.Should().NotBeNull("接受后推进推送游标");
+    }
+
+    [Fact]
+    public async Task RunOnce_purges_remote_device_copies_when_its_epoch_changes()    {
         var backend = new FakeBackend();
         var engine = new SyncEngine(_store, () => backend);
         var t1 = new DateTimeOffset(2026, 6, 19, 10, 0, 0, TimeSpan.Zero);
         var t2 = new DateTimeOffset(2026, 6, 19, 11, 0, 0, TimeSpan.Zero);
 
         backend.PullResponder = _ => new SyncPullResponse(
-            1, [], [], [Device("remote-1", dataEpoch: 0)], false);
+            1, [], [], [Device("remote-1", dataEpoch: 0)], false, "0.7.1");
         await engine.RunOnceAsync();
 
         await _store.UpsertRemoteUsageFactsAsync(
@@ -152,7 +210,8 @@ public sealed class SyncEngineTests : IAsyncLifetime
             ],
             [],
             [Device("remote-1", dataEpoch: 1)],
-            false);
+            false,
+            "0.7.1");
 
         var result = await engine.RunOnceAsync();
 
@@ -187,7 +246,8 @@ public sealed class SyncEngineTests : IAsyncLifetime
                     new() { Device = "devB", SessionId = "s-b", TotalTokens = 30, FirstSeenAt = remoteAt, LastSeenAt = remoteAt, UpdatedAt = remoteAt },
                 },
                 Devices: new List<SyncDeviceInfo> { Device("devB", "Laptop") },
-                HasMore: false),
+                HasMore: false,
+                ServerVersion: "0.7.1"),
         };
         var engine = new SyncEngine(_store, () => backend);
 
@@ -224,7 +284,7 @@ public sealed class SyncEngineTests : IAsyncLifetime
         {
             PullResponder = _ => new SyncPullResponse(
                 Seq: 9, new List<UsageFact>(), new List<SessionFact>(),
-                new List<SyncDeviceInfo> { Device("devB") }, false),
+                new List<SyncDeviceInfo> { Device("devB") }, false, "0.7.1"),
         };
         var engine = new SyncEngine(_store, () => backend);
 
@@ -253,13 +313,14 @@ public sealed class SyncEngineTests : IAsyncLifetime
             {
                 page++;
                 return page == 1
-                    ? new SyncPullResponse(10, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo> { Device("devB") }, HasMore: true)
+                    ? new SyncPullResponse(10, new List<UsageFact>(), new List<SessionFact>(), new List<SyncDeviceInfo> { Device("devB") }, HasMore: true, ServerVersion: "0.7.1")
                     : new SyncPullResponse(
                         42,
                         new List<UsageFact> { new() { Device = "devB", Day = "2026-06-22", Grain = UsageFactGrain.Full, TotalTokens = 5, UpdatedAt = remoteAt } },
                         new List<SessionFact>(),
                         new List<SyncDeviceInfo> { Device("devB") },
-                        HasMore: false);
+                        HasMore: false,
+                        ServerVersion: "0.7.1");
             },
         };
         var engine = new SyncEngine(_store, () => backend);
@@ -283,7 +344,7 @@ public sealed class SyncEngineTests : IAsyncLifetime
         {
             PullResponder = _ => new SyncPullResponse(
                 Seq: 3, new List<UsageFact>(), new List<SessionFact>(),
-                new List<SyncDeviceInfo> { Device(_localDeviceId!, "Self"), Device("devB", "Laptop") }, false),
+                new List<SyncDeviceInfo> { Device(_localDeviceId!, "Self"), Device("devB", "Laptop") }, false, "0.7.1"),
         };
         var engine = new SyncEngine(_store, () => backend);
 
@@ -307,7 +368,7 @@ public sealed class SyncEngineTests : IAsyncLifetime
         {
             PullResponder = _ => new SyncPullResponse(
                 Seq: 3, new List<UsageFact>(), new List<SessionFact>(),
-                new List<SyncDeviceInfo> { Device("devB") }, false),
+                new List<SyncDeviceInfo> { Device("devB") }, false, "0.7.1"),
         };
         var engine = new SyncEngine(_store, () => backend);
 

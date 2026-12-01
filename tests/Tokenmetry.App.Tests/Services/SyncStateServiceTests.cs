@@ -55,6 +55,9 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
 
         public (string DeviceId, string Name)? Renamed { get; private set; }
 
+        /// <summary>中继上报版本（I-056）；null = 旧中继 / 未实现。</summary>
+        public string? ServerVersion { get; set; } = "0.7.1";
+
         public Task PushAsync(SyncPushRequest request, CancellationToken ct = default)
         {
             PushCount++;
@@ -68,7 +71,9 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
                 Seq: 5,
                 UsageFacts: new List<UsageFact>(),
                 SessionFacts: new List<SessionFact>(),
-                Devices: new List<SyncDeviceInfo>()));
+                Devices: new List<SyncDeviceInfo>(),
+                HasMore: false,
+                ServerVersion: ServerVersion));
         }
 
         public Task<SyncDeviceListResponse> GetDevicesAsync(CancellationToken ct = default) =>
@@ -164,7 +169,8 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
         FakeSettingsStore settingsStore,
         FakeBackend backend,
         Func<DateTimeOffset>? clock = null,
-        ISettingsSyncStateStore? settingsSyncStateStore = null)
+        ISettingsSyncStateStore? settingsSyncStateStore = null,
+        string? clientVersion = null)
     {
         return new SyncStateService(
             store,
@@ -173,7 +179,8 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
             backendFactory: (_, _) => backend,
             clock: clock ?? Clock,
             timerPeriod: Timeout.InfiniteTimeSpan,
-            settingsSyncStateStore: settingsSyncStateStore);
+            settingsSyncStateStore: settingsSyncStateStore,
+            clientVersion: clientVersion);
     }
 
     [Fact]
@@ -227,6 +234,84 @@ public sealed class SyncStateServiceTests : IAsyncLifetime
         service.IsEnabled.Should().BeTrue();
         backend.PullSequences.Should().HaveCount(1, "Enable 立即跑一轮同步（LastError={0}）", service.LastError);
         service.LocalDeviceId.Should().Be(await _store.GetLocalDeviceIdAsync());
+    }
+
+    [Theory]
+    [InlineData("0.7.0", RelayVersionState.Outdated)]
+    [InlineData("0.7.1", RelayVersionState.Current)]
+    [InlineData("0.9.0", RelayVersionState.Newer)]
+    public async Task Run_RecordsRelayVersionAndState(string relayVersion, RelayVersionState expected)
+    {
+        var backend = new FakeBackend { ServerVersion = relayVersion };
+        var service = CreateService(
+            _store, new AppSettings(), new FakeSettingsStore(), backend, clientVersion: "0.7.1");
+
+        await service.InitializeAsync();
+        await service.EnableAsync("http://relay.example:8080", "tok");
+
+        service.RelayVersion.Should().Be(relayVersion);
+        service.RelayVersionState.Should().Be(expected);
+        if (expected == RelayVersionState.Outdated)
+        {
+            // 0.7.0 不支持整份快照：不推送 + 显式错误状态。
+            service.LastRun!.SnapshotRejected.Should().BeTrue();
+            service.LastError.Should().Be(Translations.Instance.SyncRelaySnapshotRejected);
+        }
+        else
+        {
+            service.LastError.Should().BeNull();
+        }
+    }
+
+    [Fact]
+    public async Task Run_OldRelayWithoutVersion_IsUnknownAndSnapshotRejected()
+    {
+        var backend = new FakeBackend { ServerVersion = null };
+        var service = CreateService(
+            _store, new AppSettings(), new FakeSettingsStore(), backend, clientVersion: "0.7.1");
+
+        await service.InitializeAsync();
+        await service.EnableAsync("http://relay.example:8080", "tok");
+
+        service.RelayVersion.Should().BeNull();
+        service.RelayVersionState.Should().Be(RelayVersionState.Unknown);
+        service.LastError.Should().Be(Translations.Instance.SyncRelaySnapshotRejected);
+        (await _store.GetSyncCursorAsync()).LastPushedAt.Should().BeNull("整份快照未被接受，游标保持 null");
+    }
+
+    [Fact]
+    public async Task Run_AfterRelayUpgrade_ResumesSnapshotAndClearsError()
+    {
+        var backend = new FakeBackend { ServerVersion = null };
+        var service = CreateService(
+            _store, new AppSettings(), new FakeSettingsStore(), backend, clientVersion: "0.7.1");
+        await service.InitializeAsync();
+        await service.EnableAsync("http://relay.example:8080", "tok");
+        service.LastError.Should().Be(Translations.Instance.SyncRelaySnapshotRejected);
+        backend.PushCount.Should().Be(0);
+
+        backend.ServerVersion = "0.7.1";
+        await service.RunNowAsync();
+
+        service.RelayVersionState.Should().Be(RelayVersionState.Current);
+        service.LastError.Should().BeNull("升级后快照被接受，错误状态自愈");
+        backend.PushCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Disable_ClearsRelayVersion()
+    {
+        var backend = new FakeBackend { ServerVersion = "0.7.1" };
+        var service = CreateService(
+            _store, new AppSettings(), new FakeSettingsStore(), backend, clientVersion: "0.7.1");
+        await service.InitializeAsync();
+        await service.EnableAsync("http://relay.example:8080", "tok");
+        service.RelayVersion.Should().Be("0.7.1");
+
+        await service.DisableAsync();
+
+        service.RelayVersion.Should().BeNull();
+        service.RelayVersionState.Should().Be(RelayVersionState.Unknown);
     }
 
     [Fact]

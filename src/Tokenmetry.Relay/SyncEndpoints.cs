@@ -241,7 +241,8 @@ internal static class SyncEndpoints
             usageRows.Select(row => row.Fact).ToList(),
             sessionRows.Select(row => row.Fact).ToList(),
             devices,
-            hasMore);
+            hasMore,
+            RelayVersion.Current);
     }
 
     private static async Task<long> MaxAccountSeqAsync(SqliteConnection connection, SqliteTransaction transaction, string accountId, CancellationToken ct)

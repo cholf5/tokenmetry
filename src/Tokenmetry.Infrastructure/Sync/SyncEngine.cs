@@ -1,12 +1,14 @@
 using Tokenmetry.Core.Abstractions;
+using Tokenmetry.Core.Models;
 using Tokenmetry.Core.Sync;
 
 namespace Tokenmetry.Infrastructure.Sync;
 
 /// <summary>
-/// 同步引擎（relay 设计 §4.6）：编排一轮同步——增量 push（上次推送游标之后的本机行）→
-/// pull 循环（hasMore 续拉）→ 远端行原样落地 → 设备清单对账（A13：已知远端设备从清单消失
-/// 即本地清其行）→ 游标推进 → StateChanged 通知。异常向上抛（退避调度归 App 层）。
+/// 同步引擎（relay 设计 §4.6）：编排一轮同步——pull 循环（hasMore 续拉，同时拿到中继版本）→
+/// 增量 push（上次推送游标之后的本机行）→ 远端行原样落地 → 设备清单对账（A13：已知远端设备从清单
+/// 消失即本地清其行）→ 游标推进 → StateChanged 通知。异常向上抛（退避调度归 App 层）。
+/// <b>pull 先于 push</b>：整份快照必须等服务端版本确认支持后再推（I-056，见 RunOnceAsync 内注释）。
 /// 单写者 + LWW 语义在存储层（<c>SqliteUsageStore</c> 远端落地路径）与服务端保证。
 /// </summary>
 /// <param name="store">本地 facts 存储（同步游标与远端行落地面）。</param>
@@ -31,29 +33,27 @@ public sealed class SyncEngine(IUsageStore store, Func<ISyncBackend?> backendPro
         // 否则已升级的客户端会一直看到本设备迁移前的 host='' 幽灵行。
         var fullSnapshot = lastPushedAt is null;
 
-        // push：只发上次推送游标之后、归属本机的行（值变化检测保证增量天然小）。
-        var since = lastPushedAt ?? DateTimeOffset.MinValue;
-        var localUsage = await store.GetLocalUsageFactsSinceAsync(since, ct);
-        var localSessions = await store.GetLocalSessionFactsSinceAsync(since, ct);
-        if (localUsage.Count > 0 || localSessions.Count > 0 || fullSnapshot)
-        {
-            await backend.PushAsync(new SyncPushRequest(localUsage, localSessions, fullSnapshot), ct);
-        }
-
         var localDeviceId = await store.GetLocalDeviceIdAsync(ct);
         var knownDevices = (await store.GetRemoteDevicesAsync(ct))
             .ToDictionary(device => device.DeviceId, StringComparer.Ordinal);
         var epochPurgedDeviceIds = new List<string>();
 
-        // pull：循环续拉直至 hasMore=false（行数上限分页），逐批落地。
+        // pull 先于 push：整份快照是否被服务端真正执行，只能从 pull 响应的 ServerVersion 判断。
+        // 若把 push 放在前面，旧中继会先把快照当普通增量静默吞掉（I-056 事故）；先拉后推则可以在
+        // 推之前就认出「中继不支持整份快照」并跳过推送，既不空转也不丢快照。
+        // 增量轮的 push 因此排在 pull 之后；pull 失败时游标不推进，下一轮原样重推（LWW 幂等）。
         long pullSeq = lastPullSeq;
         var pulledUsage = 0;
         var pulledSessions = 0;
         List<SyncDeviceInfo> devices = new();
+        string? serverVersion = null;
         var hasMore = true;
         while (hasMore)
         {
             var response = await backend.PullAsync(pullSeq, ct);
+
+            // 中继版本：分页响应来自同一进程，任一批有值即可；旧中继全部为 null。
+            serverVersion ??= response.ServerVersion;
 
             // 行身份 epoch：服务端整份快照替换过某设备的数据时，先清掉它的本地旧副本再应用本批。
             // 必须在 upsert 之前处理：本批/后续批可能同时含该设备的新行，先清后写才不会与旧行共存。
@@ -91,6 +91,25 @@ public sealed class SyncEngine(IUsageStore store, Func<ISyncBackend?> backendPro
             hasMore = response.HasMore;
         }
 
+        // 能力闸门（I-056）：整份快照只在确认服务端支持时才推。版本为空（旧中继 / 社区后端未实现）
+        // 或低于 0.7.1 一律跳过——保持 lastPushedAt 原值（通常为 null），下一轮 pull 看到版本变化
+        // （用户升级中继后）自动恢复推送，无需手工复位游标。暂停期间仍拉取，跨设备数据不断更。
+        var snapshotRejected = fullSnapshot && !SyncProtocol.SupportsFullSnapshot(serverVersion);
+
+        // push：只发上次推送游标之后、归属本机的行（值变化检测保证增量天然小）。
+        IReadOnlyList<UsageFact> localUsage = Array.Empty<UsageFact>();
+        IReadOnlyList<SessionFact> localSessions = Array.Empty<SessionFact>();
+        if (!snapshotRejected)
+        {
+            var since = lastPushedAt ?? DateTimeOffset.MinValue;
+            localUsage = await store.GetLocalUsageFactsSinceAsync(since, ct);
+            localSessions = await store.GetLocalSessionFactsSinceAsync(since, ct);
+            if (localUsage.Count > 0 || localSessions.Count > 0 || fullSnapshot)
+            {
+                await backend.PushAsync(new SyncPushRequest(localUsage, localSessions, fullSnapshot), ct);
+            }
+        }
+
         // 服务端的设备清单包含 caller 自身；本机不是"远端设备"——剔除后才落 remote_devices
         // （终审 C2/I3：否则 UI 重复出本机，且对账清退可能把本机当清退对象）。
         devices = devices.Where(device => device.DeviceId != localDeviceId).ToList();
@@ -122,8 +141,13 @@ public sealed class SyncEngine(IUsageStore store, Func<ISyncBackend?> backendPro
 
         // 游标推进：推送游标 = 批次内最大 updated_at（严格大于过滤下，批内同戳行下轮重发是安全的：
         // 服务端 LWW 幂等）；无行可推时保持旧值——凭空推进会跳过期间写入的本地行。
+        // 整份快照被拒时绝不推进：保持 null，下一轮仍会尝试推整份快照（版本恢复后自动成功）。
         DateTimeOffset? newPushedAt = lastPushedAt;
-        if (localUsage.Count + localSessions.Count > 0)
+        if (snapshotRejected)
+        {
+            newPushedAt = lastPushedAt;
+        }
+        else if (localUsage.Count + localSessions.Count > 0)
         {
             var batchMax = localUsage.Select(row => row.UpdatedAt ?? DateTimeOffset.MinValue)
                 .Concat(localSessions.Select(row => row.UpdatedAt ?? DateTimeOffset.MinValue))
@@ -141,14 +165,21 @@ public sealed class SyncEngine(IUsageStore store, Func<ISyncBackend?> backendPro
         StateChanged?.Invoke();
 
         return new SyncRunResult(PushedUsage: localUsage.Count, PushedSessions: localSessions.Count,
-            PulledUsage: pulledUsage, PulledSessions: pulledSessions, PurgedDeviceIds: purgedDeviceIds);
+            PulledUsage: pulledUsage, PulledSessions: pulledSessions, PurgedDeviceIds: purgedDeviceIds,
+            ServerVersion: serverVersion, SnapshotRejected: snapshotRejected);
     }
 }
 
-/// <summary>一轮同步的计数结果（设置页"上次同步"摘要用）。</summary>
+/// <summary>
+/// 一轮同步的计数结果（设置页"上次同步"摘要用）。
+/// <paramref name="ServerVersion"/> = 最近一轮 pull 拿到的中继版本（旧中继 null）；
+/// <paramref name="SnapshotRejected"/> = 整份快照因中继版本过旧未推送（推送游标保持 null，下一轮重试）。
+/// </summary>
 public sealed record SyncRunResult(
     int PushedUsage,
     int PushedSessions,
     int PulledUsage,
     int PulledSessions,
-    IReadOnlyList<string> PurgedDeviceIds);
+    IReadOnlyList<string> PurgedDeviceIds,
+    string? ServerVersion = null,
+    bool SnapshotRejected = false);

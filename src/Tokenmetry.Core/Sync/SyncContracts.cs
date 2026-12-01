@@ -21,12 +21,17 @@ public sealed record SyncPushRequest(
 /// pull 响应：账号内其他设备的行增量（seq 之后）、全设备清单与当前 seq。
 /// hasMore = 服务器还有超出本批（行数上限）的增量，客户端须以响应 Seq 续拉。
 /// </summary>
+/// <param name="ServerVersion">
+/// 中继自身版本（三段数字，如 <c>0.7.1</c>）。客户端据此显示版本状态，并在推整份快照前确认
+/// 服务端真的支持 <see cref="SyncPushRequest.FullSnapshot"/>；旧中继没有该字段 → null。
+/// </param>
 public sealed record SyncPullResponse(
     long Seq,
     IReadOnlyList<Models.UsageFact> UsageFacts,
     IReadOnlyList<Models.SessionFact> SessionFacts,
     IReadOnlyList<SyncDeviceInfo> Devices,
-    bool HasMore = false);
+    bool HasMore = false,
+    string? ServerVersion = null);
 
 /// <summary>设备清单响应（GET /api/devices）。</summary>
 public sealed record SyncDeviceListResponse(IReadOnlyList<SyncDeviceInfo> Devices);

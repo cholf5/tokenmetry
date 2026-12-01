@@ -546,6 +546,28 @@
                             </Grid>
                         </StackPanel>
 
+                        <!-- 中转版本（I-056）：中继自报版本；Outdated/Unknown 给升级中继的复制命令与文档，
+                             Newer 引导更新应用（不提供中继降级）。复制只写剪贴板，不执行命令。 -->
+                        <Grid ColumnDefinitions="132,*" ColumnSpacing="16">
+                            <TextBlock Grid.Column="0" Classes="setting-label"
+                                       Text="{Binding SyncRelayVersion, Source={x:Static loc:Translations.Instance}}"/>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <SelectableTextBlock Classes="setting-hint" Text="{Binding RelayVersionDisplay}"/>
+                                <TextBlock Classes="setting-hint" TextWrapping="Wrap"
+                                           Text="{Binding RelayVersionWarningText}"
+                                           IsVisible="{Binding IsRelayVersionWarningVisible}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12"
+                                            IsVisible="{Binding IsRelayUpgradeHelpVisible}">
+                                    <Button Classes="app-btn"
+                                            Content="{Binding SyncCopyRelayUpgradeCommand, Source={x:Static loc:Translations.Instance}}"
+                                            Click="CopyRelayUpgradeCommand_Click"/>
+                                    <HyperlinkButton Padding="0" VerticalAlignment="Center"
+                                                     Content="{Binding SyncRelayUpgradeDocs, Source={x:Static loc:Translations.Instance}}"
+                                                     NavigateUri="{Binding RelayUpgradeDocsUrl}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
                         <!-- 排行榜子区（leaderboard 设计 §4.4）：随「已启用」分支显隐——同步未连接即不渲染。
                              拨开仅解锁名字输入与保存按钮（PUT 在保存）；拨关立即 PUT optIn=false 并清展示
                              （VM 内投影守卫防回环）。展示名预填 GET 回来的生效名。 -->

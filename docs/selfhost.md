@@ -125,7 +125,7 @@ sudo -u tokenmetry /opt/tokenmetry-relay/Tokenmetry.Relay \
 
 ## 端点一览
 
-除 `/health`（匿名存活检查）、`/leaderboard`（自建只读榜单网页）、`/admin`（管理页空壳）、
+除 `/health`（匿名存活检查，含中继版本）、`/leaderboard`（自建只读榜单网页）、`/admin`（管理页空壳）、
 `/api/auth/github`（认证前身份交换）与 `GET /api/leaderboard`（公开榜单读）外，全部要求 Bearer 访问令牌：
 
 | 端点 | 方法 | 说明 |
@@ -143,6 +143,24 @@ sudo -u tokenmetry /opt/tokenmetry-relay/Tokenmetry.Relay \
 | `/api/leaderboard` | GET | 公开榜单读：`board=cost\|tokens`（默认 cost）、`month=YYYY-MM`（默认当月）、`limit`（默认 100，钳 [1,100]）；匿名 + CORS 放行（仅 GET） |
 | `/api/me/leaderboard` | GET / PUT | 排行榜偏好读/写（opt-in 与展示名；PUT 开启即全量重建 rollup，关闭即删） |
 | `/api/me/settings` | GET / PUT | 应用设置同步（逐 key 的纯偏好 TEXT；PUT 服务端赋时间戳并 upsert） |
+
+## 版本与升级
+
+中继与客户端**同版本发布**；中继在 `GET /health` 的 `version` 字段与 `GET /api/sync/pull` 的
+`serverVersion` 字段上报自身版本（三段数字，如 `0.7.1`）。
+
+- 客户端设置页「跨设备同步」区块在启用后显示「中转版本」：
+  - 与客户端相同：正常；
+  - 低于客户端：提示升级中继，附「复制升级命令」与本文档入口；
+  - 高于客户端：提示更新应用（应用内更新），不提供中继降级；
+  - 未上报（旧版中继 / 连不上）：按过旧处理。
+- **升级中继 = 重跑部署脚本**（`scripts/deploy-relay.sh user@your-server`）或重建 Docker 镜像；
+  数据卷 / `relay.db` 保留，无需迁移，客户端配置也不用改。
+- **整份快照保护**：客户端在宿主维度迁移后的首轮会推一份整份快照（服务端先删该设备的旧行再写入）。
+  0.7.1 之前的中继不认识 `fullSnapshot`，会把快照当普通增量静默吞掉，旧行永久留存。新版客户端在
+  推送前先确认中继版本：版本缺失或低于 0.7.1 时**跳过推送并保持推送游标**，只拉不推，状态行提示
+  「中继版本过旧，整份快照未被接受」。升级中继后下一轮自动恢复推送，无需关闭再开启同步。
+- 顺序建议：先升级中继、再升级客户端；升级窗口内两边版本不一致时，以客户端设置页的版本提示为准。
 
 ## 应用设置同步（v1.2）
 

@@ -20,6 +20,10 @@ public sealed class RelaySkeletonTests
 
         var health = await client.GetAsync("/health");
         health.StatusCode.Should().Be(HttpStatusCode.OK);
+        var healthBody = await health.Content.ReadFromJsonAsync<JsonElement>();
+        healthBody.GetProperty("status").GetString().Should().Be("ok");
+        healthBody.GetProperty("version").GetString().Should().Be(RelayVersion.Current,
+            "I-056：中继在 /health 匿名上报自身版本，客户端据此判断整份快照能力");
 
         var api = await client.GetAsync("/api/me");
         api.StatusCode.Should().Be(HttpStatusCode.Unauthorized);

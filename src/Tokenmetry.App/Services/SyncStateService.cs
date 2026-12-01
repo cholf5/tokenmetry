@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Tokenmetry.App.Localization;
+using Tokenmetry.App.Update;
 using Tokenmetry.Core.Abstractions;
 using Tokenmetry.Core.Models;
 using Tokenmetry.Core.Sync;
@@ -29,6 +30,7 @@ public sealed class SyncStateService : IDisposable
     private readonly Func<string, string, ISyncBackend> _backendFactory;
     private readonly Func<DateTimeOffset> _clock;
     private readonly TimeSpan _timerPeriod;
+    private readonly Version _clientVersion;
 
     private Timer? _timer;
     private ISyncBackend? _backend;
@@ -58,7 +60,8 @@ public sealed class SyncStateService : IDisposable
         Func<string, string, ISyncBackend>? backendFactory = null,
         Func<DateTimeOffset>? clock = null,
         TimeSpan? timerPeriod = null,
-        ISettingsSyncStateStore? settingsSyncStateStore = null)
+        ISettingsSyncStateStore? settingsSyncStateStore = null,
+        string? clientVersion = null)
     {
         _store = store;
         _settings = settings;
@@ -70,6 +73,10 @@ public sealed class SyncStateService : IDisposable
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
         _timerPeriod = timerPeriod ?? TimeSpan.FromSeconds(30);
         _lastAttemptUtcTicks = _clock().UtcTicks;
+        // 版本比较基线：默认取应用程序集版本（与更新检查同源）；测试注入固定基线。
+        _clientVersion = SyncProtocol.TryParseVersion(clientVersion ?? UpdateChecker.CurrentVersion, out var parsed)
+            ? parsed
+            : new Version(0, 0, 0);
     }
 
     /// <summary>同步开关（= settings.SyncEnabled 投影）。</summary>
@@ -92,6 +99,12 @@ public sealed class SyncStateService : IDisposable
 
     /// <summary>最近一轮的失败原因（null = 上轮成功或从未跑过；设置页错误提示用）。</summary>
     public string? LastError { get; private set; }
+
+    /// <summary>最近一轮 pull 拿到的中继版本（旧中继 / 尚未同步 = null）。</summary>
+    public string? RelayVersion { get; private set; }
+
+    /// <summary>中继版本相对客户端的判定（I-056）：设置页据此显示版本行与升级告警。默认 Unknown。</summary>
+    public RelayVersionState RelayVersionState { get; private set; }
 
     /// <summary>启动：装载本机设备 id/名字；开启中则建后端并触发首轮同步。</summary>
     public async Task InitializeAsync(CancellationToken ct = default)
@@ -157,6 +170,7 @@ public sealed class SyncStateService : IDisposable
 
         BuildBackend(endpoint, token);
         _consecutiveFailures = 0;
+        ClearRelayVersion();
 
         // 重置同步游标（终审 I5）：Enable 可能指向新中继/新账号（删库重建、轮换 token、切账号）——
         // 旧游标会让全量重推/重拉永不发生，新桶看不到历史。重置后首轮全量 push/pull，
@@ -190,6 +204,7 @@ public sealed class SyncStateService : IDisposable
 
         StopTimer();
         _backend = null; // G3：关闭后零出站——唯一的出站句柄失效
+        ClearRelayVersion();
         Changed?.Invoke();
         await Task.CompletedTask;
     }
@@ -302,6 +317,13 @@ public sealed class SyncStateService : IDisposable
         _backend = _backendFactory(endpoint, token);
     }
 
+    /// <summary>换中继 / 关闭同步时清空版本状态，避免旧实例的版本行残留。</summary>
+    private void ClearRelayVersion()
+    {
+        RelayVersion = null;
+        RelayVersionState = RelayVersionEvaluator.Evaluate(null, _clientVersion);
+    }
+
     private void StartTimer()
     {
         StopTimer();
@@ -380,7 +402,20 @@ public sealed class SyncStateService : IDisposable
 
             LastRun = result;
             LastRunAtUtc = _clock();
-            LastError = null;
+
+            // 中继版本（I-056）：只在本轮真的 pull 过时更新；失败轮保留上一次已知值，
+            // 版本行不会因为一次网络抖动突然变成「未知」。
+            if (result is not null)
+            {
+                RelayVersion = result.ServerVersion;
+                RelayVersionState = RelayVersionEvaluator.Evaluate(RelayVersion, _clientVersion);
+            }
+
+            // 整份快照被旧中继拒绝 = 显式错误状态：设置页状态行要说明「推送暂停、升级后自愈」，
+            // 不能让用户误以为同步正常。下一轮成功后清空。
+            LastError = result is { SnapshotRejected: true }
+                ? Translations.Instance.SyncRelaySnapshotRejected
+                : null;
             _consecutiveFailures = 0;
             return result;
         }

@@ -15,6 +15,19 @@ public sealed class SyncEndpointsTests
     private static readonly DateTimeOffset T2 = new(2026, 6, 19, 11, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task Pull_reports_relay_version()
+    {
+        await using var factory = new RelayFactory(token: "abc");
+        using var devA = RelayTestSync.Client(factory);
+        await RelayTestSync.RegisterAsync(devA, "devA", "Desktop A");
+
+        var pulled = await RelayTestSync.PullAsync(devA, "devA", since: 0);
+
+        pulled.ServerVersion.Should().Be(RelayVersion.Current,
+            "I-056：pull 响应携带中继版本，客户端每轮同步即可拿到，无需额外请求");
+    }
+
+    [Fact]
     public async Task Push_keeps_host_split_rows_and_round_trips_host()
     {
         await using var factory = new RelayFactory(token: "abc");

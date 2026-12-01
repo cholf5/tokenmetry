@@ -84,4 +84,31 @@ public sealed class SyncContractsTests
         restored.SessionFacts.Should().ContainSingle().Which.Should().BeEquivalentTo(session);
         restored.Devices.Should().Equal(new SyncDeviceInfo("devB", "Device B", at));
     }
+
+    [Fact]
+    public void SyncPullResponse_RoundTripsServerVersion()
+    {
+        var response = new SyncPullResponse(7, [], [], [], HasMore: false, ServerVersion: "0.7.1");
+
+        var json = JsonSerializer.Serialize(response, SyncJsonContext.Default.SyncPullResponse);
+        var restored = JsonSerializer.Deserialize(json, SyncJsonContext.Default.SyncPullResponse);
+
+        json.Should().Contain("\"serverVersion\":\"0.7.1\"", "中继版本随 pull 响应过线（I-056）");
+        restored!.ServerVersion.Should().Be("0.7.1");
+    }
+
+    [Fact]
+    public void SyncPullResponse_MissingServerVersion_DeserializesToNull()
+    {
+        // 旧中继没有 serverVersion 字段：客户端必须容忍缺省（= 不支持整份快照），不得崩溃。
+        const string legacyJson = """
+            {"seq":3,"usageFacts":[],"sessionFacts":[],"devices":[],"hasMore":false}
+            """;
+
+        var restored = JsonSerializer.Deserialize(legacyJson, SyncJsonContext.Default.SyncPullResponse);
+
+        restored.Should().NotBeNull();
+        restored!.Seq.Should().Be(3);
+        restored.ServerVersion.Should().BeNull();
+    }
 }
