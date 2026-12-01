@@ -14,10 +14,6 @@ internal static class AdminEndpoints
 {
     private const string OperatorKind = "shared";
 
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-
-    private sealed record AddMemberRequest(string? Name);
-
     public static void MapAdminEndpoints(this WebApplication app)
     {
         app.MapGet("/api/admin/members", async (HttpContext context, RelayDatabase database, CancellationToken ct) =>
@@ -28,17 +24,8 @@ internal static class AdminEndpoints
             }
 
             var members = await RelayTokenCommands.ListAsync(database, ct);
-            return Results.Ok(new
-            {
-                members = members.Select(member => new
-                {
-                    accountId = member.AccountId,
-                    displayName = member.DisplayName,
-                    createdAt = member.CreatedAt,
-                    deviceCount = member.DeviceCount,
-                    lastSeenAt = member.LastSeenAt,
-                }),
-            });
+            return RelayResults.Json(
+                new AdminMembersResponse(members), RelayJsonContext.Default.AdminMembersResponse);
         });
 
         app.MapPost("/api/admin/members", async (HttpContext context, RelayDatabase database, CancellationToken ct) =>
@@ -51,33 +38,28 @@ internal static class AdminEndpoints
             AddMemberRequest? request;
             try
             {
-                request = await JsonSerializer.DeserializeAsync<AddMemberRequest>(
-                    context.Request.Body, WebJson, ct);
+                request = await JsonSerializer.DeserializeAsync(
+                    context.Request.Body, RelayJsonContext.Default.AddMemberRequest, ct);
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "Malformed request body." });
+                return RelayResults.Error("Malformed request body.");
             }
 
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
             {
-                return Results.BadRequest(new { error = "name is required." });
+                return RelayResults.Error("name is required.");
             }
 
             try
             {
                 var added = await RelayTokenCommands.AddAsync(database, request.Name, ct);
-                return Results.Ok(new
-                {
-                    accountId = added.AccountId,
-                    displayName = added.DisplayName,
-                    token = added.Token,
-                });
+                return RelayResults.Json(added, RelayJsonContext.Default.AddedMember);
             }
             catch (InvalidOperationException ex)
             {
                 // 重名 / 空名 / 超长 / 控制字符：都是调用方可修正的输入错误。
-                return Results.BadRequest(new { error = ex.Message });
+                return RelayResults.Error(ex.Message);
             }
         });
 
@@ -99,7 +81,7 @@ internal static class AdminEndpoints
             }
             catch (InvalidOperationException ex)
             {
-                return Results.NotFound(new { error = ex.Message });
+                return RelayResults.Error(ex.Message, StatusCodes.Status404NotFound);
             }
         });
     }
@@ -109,8 +91,8 @@ internal static class AdminEndpoints
         var account = (RelayAccount)context.Items[RelayAuth.AccountItemKey]!;
         return account.Kind == OperatorKind
             ? null
-            : Results.Json(
-                new { error = "Admin access requires the operator token (kind=shared)." },
-                statusCode: StatusCodes.Status403Forbidden);
+            : RelayResults.Error(
+                "Admin access requires the operator token (kind=shared).",
+                StatusCodes.Status403Forbidden);
     }
 }

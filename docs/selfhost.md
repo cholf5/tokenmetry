@@ -25,6 +25,31 @@ docker run -d --name tokenmetry-relay \
 docker exec -it tokenmetry-relay /app/Tokenmetry.Relay token add --name Alice
 ```
 
+## 快速开始（下载预编译 AOT 发布件）
+
+Release 页的 `Tokenmetry-relay-linux-x64.tar.gz` 是 Native AOT 自包含服务器：目标机不需要装
+.NET 运行时，也不需要 Docker。解包即得可执行：
+
+```bash
+sudo mkdir -p /opt/tokenmetry-relay /var/lib/tokenmetry-relay
+sudo tar -xzf Tokenmetry-relay-linux-x64.tar.gz -C /opt/tokenmetry-relay
+sudo env TOKENMETRY_RELAY_TOKEN=<换成你自己的长随机串> \
+  TOKENMETRY_RELAY_DB=/var/lib/tokenmetry-relay/relay.db \
+  /opt/tokenmetry-relay/Tokenmetry.Relay
+```
+
+正式长期运行仍建议交给 systemd：发布件的目录布局与 `scripts/deploy-relay.sh` 的安装目录一致，
+把解包目录换成 `<install-dir>`、按下文「一键部署脚本」里的单元文件装成服务即可；后续升级
+（重下一次 tar.gz 覆盖安装目录、保留数据目录）见「版本与升级」。运维命令 `token add/list/revoke`
+就在同一个可执行文件里。
+
+> 资产名不带版本号；版本号看 Release tag，运行时以 `GET /health` 的 `version` 字段为准。
+>
+> AOT 产物按 CI 的 Ubuntu 24.04 工具链编译，要求目标机 **glibc ≥ 2.34**
+> （Ubuntu 22.04+ / Debian 12+ / RHEL 9+ 均可）。更老的发行版（RHEL 8、Debian 11、
+> Ubuntu 20.04 及以前）请走 Docker 镜像，或用 `scripts/deploy-relay.sh` 在你自己的开发机
+> 上发布（交叉构建用的是旧 glibc 基线的运行时包）。
+
 ## 快速开始（一键部署脚本，本仓库开发者）
 
 仓库里有 `scripts/deploy-relay.sh`：本地交叉发布 linux-x64 单文件 → scp 上传 → 装成 systemd

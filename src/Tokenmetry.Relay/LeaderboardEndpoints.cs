@@ -29,7 +29,7 @@ internal static class LeaderboardEndpoints
             var board = request.Query["board"].FirstOrDefault() is { Length: > 0 } rawBoard ? rawBoard : CostBoard;
             if (board is not (CostBoard or TokensBoard))
             {
-                return Results.BadRequest(new { error = "board must be cost or tokens." });
+                return RelayResults.Error("board must be cost or tokens.");
             }
 
             var month = request.Query["month"].FirstOrDefault() is { Length: > 0 } rawMonth
@@ -37,7 +37,7 @@ internal static class LeaderboardEndpoints
                 : DateTime.UtcNow.ToString("yyyy-MM", CultureInfo.InvariantCulture);
             if (!DateTime.TryParseExact(month, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedMonth))
             {
-                return Results.BadRequest(new { error = "month must be a valid YYYY-MM." });
+                return RelayResults.Error("month must be a valid YYYY-MM.");
             }
 
             // QueryBoardAsync 的月窗口端点 = monthStart.AddMonths(1)：parsedMonth 为 DateOnly 可表示的
@@ -45,7 +45,7 @@ internal static class LeaderboardEndpoints
             // 在校验边界拒收，守住匿名公开端点的 400 契约（设计 §4.3）。
             if (parsedMonth.Year == DateOnly.MaxValue.Year && parsedMonth.Month == DateOnly.MaxValue.Month)
             {
-                return Results.BadRequest(new { error = "month must be within the representable range." });
+                return RelayResults.Error("month must be within the representable range.");
             }
 
             var limit = DefaultLimit;
@@ -53,7 +53,7 @@ internal static class LeaderboardEndpoints
             {
                 if (!int.TryParse(rawLimit.FirstOrDefault(), out var parsedLimit))
                 {
-                    return Results.BadRequest(new { error = "limit must be an integer." });
+                    return RelayResults.Error("limit must be an integer.");
                 }
 
                 limit = Math.Clamp(parsedLimit, 1, DefaultLimit);
@@ -61,7 +61,7 @@ internal static class LeaderboardEndpoints
 
             await using var connection = database.OpenConnection();
             var response = await LeaderboardStore.QueryBoardAsync(connection, board, month, limit, ct);
-            return Results.Json(response, SyncJsonContext.Default.Options);
+            return RelayResults.Json(response, SyncJsonContext.Default.LeaderboardResponse);
         }).RequireCors(PublicCorsPolicyName);
 
         // 偏好读：displayName = 生效名（settings 自定义 ?? accounts 默认 ?? "anonymous"，L8 回落链）。
@@ -70,11 +70,11 @@ internal static class LeaderboardEndpoints
             var account = (RelayAccount)context.Items[RelayAuth.AccountItemKey]!;
             await using var connection = database.OpenConnection();
             var settings = await LeaderboardStore.ReadSettingsAsync(connection, account.Id, ct);
-            return Results.Json(
+            return RelayResults.Json(
                 new LeaderboardPreferenceResponse(
                     settings?.OptIn ?? false,
                     EffectiveDisplayName(settings?.DisplayName, account.DisplayName)),
-                SyncJsonContext.Default.Options);
+                SyncJsonContext.Default.LeaderboardPreferenceResponse);
         });
 
         // 偏好写（设计 §4.2 触发表）：事务内 optIn=true → upsert + 全量重建；optIn=false → 关闭即删。
@@ -90,19 +90,19 @@ internal static class LeaderboardEndpoints
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "Malformed leaderboard preference payload." });
+                return RelayResults.Error("Malformed leaderboard preference payload.");
             }
 
             if (payload is null)
             {
-                return Results.BadRequest(new { error = "Leaderboard preference payload is required." });
+                return RelayResults.Error("Leaderboard preference payload is required.");
             }
 
             // displayName trim 后 ≤64；空串/缺省 = NULL（用默认名）。
             var trimmed = payload.DisplayName?.Trim();
             if (trimmed is { Length: > MaxDisplayNameLength })
             {
-                return Results.BadRequest(new { error = $"displayName must be at most {MaxDisplayNameLength} characters." });
+                return RelayResults.Error($"displayName must be at most {MaxDisplayNameLength} characters.");
             }
 
             var customName = string.IsNullOrEmpty(trimmed) ? null : trimmed;
@@ -120,11 +120,11 @@ internal static class LeaderboardEndpoints
             }
 
             await transaction.CommitAsync(ct);
-            return Results.Json(
+            return RelayResults.Json(
                 new LeaderboardPreferenceResponse(
                     payload.OptIn,
                     EffectiveDisplayName(payload.OptIn ? customName : null, account.DisplayName)),
-                SyncJsonContext.Default.Options);
+                SyncJsonContext.Default.LeaderboardPreferenceResponse);
         });
     }
 

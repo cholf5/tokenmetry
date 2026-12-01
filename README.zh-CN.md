@@ -115,8 +115,10 @@ Cindy 只接 Pi runtime：用它启动的 Claude Code / Codex 会话仍计入各
 - **Windows x64** —— 安装器（推荐：按用户安装，带快捷方式与卸载器，应用内静默升级）或便携 zip
 - **macOS** —— Apple Silicon / Intel 各一个 `.app`（Native AOT，含插件宿主）
 - **Linux x64** —— 单文件二进制 zip（含 `plugin-host/`）
+- **自建同步中继（Linux x64）** —— `Tokenmetry-relay-linux-x64.tar.gz`：Native AOT 自包含服务器，
+  解包即跑、目标机不需要 .NET；见 [docs/selfhost.md](docs/selfhost.md)
 
-具体版本号、文件名与体积以 Releases 页为准。
+文件名不带版本号（版本以 Release tag 为准），体积以 Releases 页为准。
 
 所有形态都支持应用内一键更新：发现新版本后主窗顶部出横幅，点「立即更新」走下载进度条并按
 SHA-256 校验，再点「重启并更新」——安装版走静默安装；便携版与 Linux 就地把主程序与

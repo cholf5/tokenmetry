@@ -6,7 +6,8 @@
 ;
 ; 用法：
 ;   ISCC.exe /DMyAppVersion=0.3.1 installer\Tokenmetry.iss
-; 产物：dist\Tokenmetry-{版本}-win-x64-setup.exe（与 CI/package.sh/UpdateAssets.cs 的资产名契约同源）。
+; 产物：dist\Tokenmetry-win-x64-setup.exe（与 CI/package.sh/UpdateAssets.cs 的资产名契约同源；
+; 文件名不带版本号，版本只出现在安装器元数据与 Release tag 上）。
 ;
 ; 按用户安装（PrivilegesRequired=lowest，装到 %LOCALAPPDATA%\Programs\Tokenmetry）：
 ; 托盘常驻应用不需要管理员权限，也避免 Program Files 下升级要提权。默认目录必须与
@@ -45,7 +46,7 @@ DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir={#OutputDir}
-OutputBaseFilename={#MyAppName}-{#MyAppVersion}-win-x64-setup
+OutputBaseFilename={#MyAppName}-win-x64-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern

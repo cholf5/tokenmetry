@@ -47,7 +47,7 @@ public sealed class UpdateDownloadService
     /// </summary>
     public Task<string> DownloadAsync(string latestTag, IProgress<double>? progress = null,
         CancellationToken ct = default) =>
-        DownloadAsync(latestTag, UpdateAssets.ZipAssetFileName(latestTag), progress, ct);
+        DownloadAsync(latestTag, UpdateAssets.ZipAssetFileName(), progress, ct);
 
     /// <summary>
     /// 下载 <paramref name="assetName"/> 到落盘目录，返回完整路径。

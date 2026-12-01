@@ -127,8 +127,11 @@ all three platforms on every tag:
   silent in-app updates) or portable zip
 - **macOS** — Apple Silicon and Intel `.app` builds (Native AOT, plugin host included)
 - **Linux x64** — single-file binary zip with `plugin-host/`
+- **Self-hosted sync relay (Linux x64)** — `Tokenmetry-relay-linux-x64.tar.gz`: a Native AOT,
+  self-contained server that runs straight from the extracted folder, no .NET required;
+  see [docs/selfhost.md](docs/selfhost.md)
 
-Version numbers, exact filenames and download sizes live on the Releases page.
+File names carry no version (the release tag is the version); sizes live on the Releases page.
 
 Every form updates in place: a new version shows a banner in the main window, "Update now" downloads
 with a progress bar and a SHA-256 check, and "Restart and update" swaps the files and reopens the app

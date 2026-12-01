@@ -1,10 +1,9 @@
 #!/bin/sh
-# Release script: bump csproj <Version> -> commit -> tag vX.Y.Z -> push; CI
-# (.github/workflows/ci.yml) then tests, packages all platforms, and creates
-# the GitHub Release. App releases carry app packages only — this app has no
-# separate data release (unlike stupid-dict): everything ships inside the
-# packages, and the in-app update check reads releases/latest expecting a
-# v-prefixed app tag.
+# Release script: bump both csprojs' <Version> -> commit -> tag vX.Y.Z -> push;
+# CI (.github/workflows/ci.yml) then tests, packages all platforms plus the
+# Native AOT relay, and creates the GitHub Release. Asset file names carry no
+# version (the tag is the only version statement); the in-app update check
+# reads releases/latest expecting a v-prefixed app tag.
 #
 # Usage: scripts/release.sh <x.y.z> [--skip-test] [--watch]
 #   --skip-test  skip local dotnet test (CI still runs them; a failing test
@@ -178,7 +177,8 @@ done
 
 # Verify the platform builds are present. Asset names are a cross-component
 # contract with src/Tokenmetry.App/Update/UpdateAssets.cs (the in-app
-# downloader) and scripts/package.sh — keep the three in sync.
+# downloader), scripts/package.sh and scripts/package-relay.sh — keep them in
+# sync. Names carry no version: the tag above already names it.
 # Distinguish "the view query itself failed" (network hiccup, gh not logged in)
 # from "assets really missing": a failed query used to surface as an empty
 # asset list and sent an actually-successful release off to a pointless Re-run.
@@ -198,9 +198,9 @@ if [ "$i" -eq 3 ]; then
   exit 1
 fi
 MISSING=
-for want in "Tokenmetry-$VERSION-osx-arm64.zip" "Tokenmetry-$VERSION-osx-x64.zip" \
-  "Tokenmetry-$VERSION-win-x64.zip" "Tokenmetry-$VERSION-win-x64-setup.exe" \
-  "Tokenmetry-$VERSION-linux-x64.zip"; do
+for want in "Tokenmetry-osx-arm64.zip" "Tokenmetry-osx-x64.zip" \
+  "Tokenmetry-win-x64.zip" "Tokenmetry-win-x64-setup.exe" \
+  "Tokenmetry-linux-x64.zip" "Tokenmetry-relay-linux-x64.tar.gz"; do
   case ",$ASSETS," in
     *",$want,"*) ;;
     *) MISSING="$MISSING $want" ;;

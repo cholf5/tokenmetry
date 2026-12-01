@@ -28,6 +28,14 @@ for rid in $RIDS; do
   fi
 done
 
+# 中继是 Native AOT 发布件（scripts/package-relay.sh，Release 附件）；只打 linux-x64。
+# csproj 已常开 IsAotCompatible，普通构建就能拦反射 JSON；这里补 PublishAot 路径的完整分析。
+printf '==> AOT 分析 relay linux-x64\n'
+if ! dotnet build src/Tokenmetry.Relay/Tokenmetry.Relay.csproj -c Release -r linux-x64 \
+    -p:PublishAot=true -v q --nologo; then
+  FAILED="$FAILED relay-linux-x64"
+fi
+
 if [ -n "$FAILED" ]; then
   printf 'AOT 预检失败：%s\n' "$FAILED" >&2
   printf '按上面 IL2026/IL3050 的报错改（反射 JSON → source-gen、反射 API → 类型化调用）。\n' >&2

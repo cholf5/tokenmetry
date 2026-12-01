@@ -11,12 +11,6 @@ namespace Tokenmetry.Relay;
 /// </summary>
 internal static class DeviceEndpoints
 {
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-
-    private sealed record DeviceRegistrationRequest(string DeviceId, string Name);
-
-    private sealed record DeviceRenameRequest(string Name);
-
     public static void MapDeviceEndpoints(this WebApplication app)
     {
         app.MapGet("/api/devices", async (HttpContext context, RelayDatabase database) =>
@@ -24,17 +18,17 @@ internal static class DeviceEndpoints
             var account = (RelayAccount)context.Items[RelayAuth.AccountItemKey]!;
             await using var connection = database.OpenConnection();
             var devices = await SyncEndpoints.ReadDevicesAsync(connection, account.Id, context.RequestAborted);
-            return Results.Json(new SyncDeviceListResponse(devices), SyncJsonContext.Default.Options);
+            return RelayResults.Json(new SyncDeviceListResponse(devices), SyncJsonContext.Default.SyncDeviceListResponse);
         });
 
         app.MapPost("/api/devices", async (HttpContext context, RelayDatabase database) =>
         {
             var account = (RelayAccount)context.Items[RelayAuth.AccountItemKey]!;
-            var request = await JsonSerializer.DeserializeAsync<DeviceRegistrationRequest>(
-                context.Request.Body, WebJson, context.RequestAborted);
+            var request = await JsonSerializer.DeserializeAsync(
+                context.Request.Body, RelayJsonContext.Default.DeviceRegistrationRequest, context.RequestAborted);
             if (request is null || string.IsNullOrEmpty(request.DeviceId) || string.IsNullOrWhiteSpace(request.Name))
             {
-                return Results.BadRequest(new { error = "deviceId and name are required." });
+                return RelayResults.Error("deviceId and name are required.");
             }
 
             await using var connection = database.OpenConnection();
@@ -54,17 +48,19 @@ internal static class DeviceEndpoints
             }
 
             await transaction.CommitAsync(context.RequestAborted);
-            return Results.Ok(new { deviceId = request.DeviceId, name = request.Name.Trim() });
+            return RelayResults.Json(
+                new DeviceResponse(request.DeviceId, request.Name.Trim()),
+                RelayJsonContext.Default.DeviceResponse);
         });
 
         app.MapPatch("/api/devices/{deviceId}", async (HttpContext context, RelayDatabase database, string deviceId) =>
         {
             var account = (RelayAccount)context.Items[RelayAuth.AccountItemKey]!;
-            var request = await JsonSerializer.DeserializeAsync<DeviceRenameRequest>(
-                context.Request.Body, WebJson, context.RequestAborted);
+            var request = await JsonSerializer.DeserializeAsync(
+                context.Request.Body, RelayJsonContext.Default.DeviceRenameRequest, context.RequestAborted);
             if (request is null || string.IsNullOrWhiteSpace(request.Name))
             {
-                return Results.BadRequest(new { error = "name is required." });
+                return RelayResults.Error("name is required.");
             }
 
             await using var connection = database.OpenConnection();
@@ -74,7 +70,9 @@ internal static class DeviceEndpoints
             cmd.Parameters.AddWithValue("$accountId", account.Id);
             cmd.Parameters.AddWithValue("$deviceId", deviceId);
             var affected = await cmd.ExecuteNonQueryAsync(context.RequestAborted);
-            return affected > 0 ? Results.Ok(new { deviceId, name = request.Name.Trim() }) : Results.NotFound();
+            return affected > 0
+                ? RelayResults.Json(new DeviceResponse(deviceId, request.Name.Trim()), RelayJsonContext.Default.DeviceResponse)
+                : Results.NotFound();
         });
 
         // 解绑（A16）：删 devices 行 + 该设备全部行；其余设备经 pull 的设备清单对账（A13）自然清除本地副本。

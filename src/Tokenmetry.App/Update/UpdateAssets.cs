@@ -17,9 +17,6 @@ public static class UpdateAssets
     /// <summary>仓库 LICENSE 文件直链（关于面板「许可」行出口，I-041；默认分支 main）。</summary>
     public const string LicenseUrl = $"https://github.com/{Repository}/blob/main/LICENSE";
 
-    /// <summary>自建中继部署与升级文档（设置页「中转版本」告警的文档出口，I-056）。</summary>
-    public const string SelfHostDocsUrl = $"https://github.com/{Repository}/blob/main/docs/selfhost.md";
-
     /// <summary>浏览器打开的 Release 列表页——无网络细节可诊断时的逃生口。</summary>
     public static string ReleasesPageUrl => $"https://github.com/{Repository}/releases";
 
@@ -60,20 +57,20 @@ public static class UpdateAssets
         };
     }
 
-    /// <summary>Release 资产完整文件名（便携/解压分发）：Tokenmetry-{版本}-{rid}.zip。版本取自检查结果的 tag
-    /// （去 v 前缀），与 scripts/package.sh、.github/workflows/ci.yml 的产物命名严格一致——改一处必须三处同改。</summary>
-    public static string AssetFileName(string latestTag) => ZipAssetFileName(latestTag);
+    /// <summary>Release 资产完整文件名（便携/解压分发）：Tokenmetry-{rid}.zip。文件名不携带版本号——
+    /// 版本只由所在 Release 的 tag 回答；与 scripts/package.sh、.github/workflows/ci.yml 的产物命名
+    /// 严格一致（改一处必须三处同改），也因此 /releases/latest/download/&lt;名&gt; 可直接取最新版。</summary>
+    public static string AssetFileName() => ZipAssetFileName(PickRid());
 
     /// <summary>同 <see cref="AssetFileName"/>，指定 RID 版本（测试注入平台，避免跟着构建机架构跑）。</summary>
-    internal static string ZipAssetFileName(string latestTag, string rid) =>
-        $"Tokenmetry-{latestTag.TrimStart('v')}-{rid}.zip";
+    internal static string ZipAssetFileName(string rid) => $"Tokenmetry-{rid}.zip";
 
-    internal static string ZipAssetFileName(string latestTag) => ZipAssetFileName(latestTag, PickRid());
+    /// <summary>本机 RID 的便携 zip 名（不接收 tag：文件名与版本无关）。</summary>
+    internal static string ZipAssetFileName() => ZipAssetFileName(PickRid());
 
     /// <summary>Windows 安装器资产名（Inno Setup 产物，与 zip 同批产出）。已安装副本走它做静默升级。
     /// 注意：安装器是 PE（MZ 头）不是 zip，下载完整性校验按资产后缀分流。</summary>
-    internal static string InstallerAssetFileName(string latestTag) =>
-        $"Tokenmetry-{latestTag.TrimStart('v')}-win-x64-setup.exe";
+    internal static string InstallerAssetFileName() => "Tokenmetry-win-x64-setup.exe";
 
     /// <summary>Windows 上安装器把程序装到哪（Inno 脚本 DefaultDirName 与之同源）。</summary>
     public static string InstallDirectory => Path.Combine(
@@ -109,8 +106,8 @@ public static class UpdateAssets
     private static string TrimSeparators(string path) => path.TrimEnd('\\', '/');
 
     /// <summary>本次升级要下的资产名：Windows 已安装副本 → 安装器；其余（含 Windows 便携版）→ zip。</summary>
-    internal static string PickAssetName(string latestTag, bool windowsInstalledCopy) =>
-        windowsInstalledCopy ? InstallerAssetFileName(latestTag) : ZipAssetFileName(latestTag);
+    internal static string PickAssetName(bool windowsInstalledCopy) =>
+        windowsInstalledCopy ? InstallerAssetFileName() : ZipAssetFileName();
 
     /// <summary>某个资产的 SHA-256 校验文件（同名 + <c>.sha256</c>，CI 用 <c>sha256sum</c> 生成）。
     /// 自更新形态下校验和不是「加强项」而是前提：镜像前缀是第三方，能换掉包就等于能换掉用户的程序。</summary>

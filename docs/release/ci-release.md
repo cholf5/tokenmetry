@@ -6,25 +6,39 @@
 ## 一图流
 
 ```
-scripts/release.sh 0.3.0          # bump csproj <Version> → commit → tag v0.3.0 → push
+scripts/release.sh 0.3.0          # bump 应用+中继 csproj <Version> → commit → tag v0.3.0 → push
   └─ CI (.github/workflows/ci.yml)
-       ├─ test: 全量 dotnet test（tag 必须等于 csproj <Version>，否则拒绝打包）
+       ├─ test: 全量 dotnet test（tag 必须等于两个 csproj <Version>，否则拒绝打包）+ 中继 AOT 分析
        ├─ macos:  scripts/package.sh --rids "osx-arm64"/"osx-x64" → AOT 散开 + .app bundle → zip
        ├─ windows: 单文件 publish → zip；另出一份 AOT 散开 → ISCC 安装器（随后静默装/卸冒烟）
-       ├─ linux:  scripts/package.sh --rids linux-x64 → 单文件 → zip（xvfb 启动冒烟）
-       └─ release: 为五个资产各生成 <资产名>.sha256 → gh release create v0.3.0
-                   （说明取 docs/release/notes/v0.3.0.md，缺文件回落 --generate-notes）+ 上传五个资产与五份校验和
+       ├─ linux:  scripts/package.sh --rids linux-x64 → 单文件 → zip（xvfb 启动冒烟）；
+       │          scripts/package-relay.sh → 中继 Native AOT tar.gz（真产物 /health 冒烟）
+       └─ release: 为六个资产各生成 <资产名>.sha256 → gh release create v0.3.0
+                   （说明取 docs/release/notes/v0.3.0.md，缺文件回落 --generate-notes）+ 上传六个资产与六份校验和
 ```
 
-## 资产清单（五个）
+## 资产清单（六个）
+
+资产名**不带版本号**：版本只由 Release 的 tag 回答，固定名同时让
+`/releases/latest/download/<名>` 直链可用（官网与手工下载都直接用这个名字）。
 
 | 资产 | 谁需要 |
 |---|---|
-| `Tokenmetry-{版本}-win-x64-setup.exe` | **Windows 首选**：Inno Setup 安装器（按用户装到 `%LOCALAPPDATA%\Programs\Tokenmetry`，带卸载器/快捷键/固定路径）；应用内静默升级也用它 |
-| `Tokenmetry-{版本}-win-x64.zip` | Windows 便携版（免安装） |
-| `Tokenmetry-{版本}-osx-arm64.zip` / `-osx-x64.zip` | macOS（.app bundle） |
-| `Tokenmetry-{版本}-linux-x64.zip` | Linux 单文件 |
-| `{上面任一资产}.sha256`（五份） | **强制**：应用内自更新在替换文件前校验；缺它就不更新 |
+| `Tokenmetry-win-x64-setup.exe` | **Windows 首选**：Inno Setup 安装器（按用户装到 `%LOCALAPPDATA%\Programs\Tokenmetry`，带卸载器/快捷键/固定路径）；应用内静默升级也用它 |
+| `Tokenmetry-win-x64.zip` | Windows 便携版（免安装） |
+| `Tokenmetry-osx-arm64.zip` / `Tokenmetry-osx-x64.zip` | macOS（.app bundle） |
+| `Tokenmetry-linux-x64.zip` | Linux 单文件 |
+| `Tokenmetry-relay-linux-x64.tar.gz` | **自建中继**：Native AOT 自包含服务器（解包即跑，目标机不需要 .NET）；见 `docs/selfhost.md` |
+| `{上面任一资产}.sha256`（六份） | **强制**：应用内自更新在替换文件前校验；缺它就不更新 |
+
+> 官网 `tokenmetry.app` 的直链也要用这些固定名（例如
+> `https://github.com/cholf5/tokenmetry/releases/latest/download/Tokenmetry-win-x64-setup.exe`）。
+> 以前额外上传的 `Tokenmetry-windows-x64-*` / `Tokenmetry-macos-*` 别名副本已随版本号一起移除。
+
+**升级断点（只影响改名后的第一个版本）**：≤0.7.1 的旧客户端按「最新 tag + 带版本号文件名」
+拼下载地址（如 `Tokenmetry-0.7.1-...`），新 Release 里没有这种名字的资产，应用内更新会报
+「下载失败」。这些用户需要手动从 Releases 页下载安装一次；装上之后的新客户端改用固定名，
+后续版本恢复应用内更新。发版说明里要写明这一点。
 
 ## 发版说明（Release notes）
 
@@ -49,6 +63,7 @@ scripts/release.sh 0.3.0          # bump csproj <Version> → commit → tag v0.
 | Windows 安装器 | **Native AOT，散开** | 装进固定目录，单文件的“分发方便”没价值；无解包、启动最快、杀软看不到 temp 里写二进制 |
 | Windows 便携 zip | 单文件 + R2R | “一个 exe 就能跑”是便携版存在的理由 |
 | Linux zip | 单文件 + R2R | 解压即用；AOT 未真机验证（见 known-limitations） |
+| 中继 `Tokenmetry-relay-*.tar.gz` | **Native AOT，散开 + tar.gz** | 自建服务器只该下载一个包就跑；tar.gz 保住可执行位，`InvariantGlobalization=true` 去掉 ICU 依赖 |
 
 单文件 + `IncludeNativeLibrariesForSelfExtract=true` 的代价（实测 mac arm64）：首次启动把 20MB 原生库
 写到 `%TEMP%\.net\<app>\<内容哈希>\`，暖启动 0.32–0.36s vs 冷启动 0.84s；每次版本更新解到新哈希目录，
@@ -57,14 +72,17 @@ scripts/release.sh 0.3.0          # bump csproj <Version> → commit → tag v0.
 AOT 的两个硬前提：`TreatWarningsAsErrors` 下零 IL 警告（P-004 把反射 JSON 全迁到源生成）、
 任何运行时反射都是“发布时静默、运行时炸”。Windows 与 macOS 都已真机验过；Linux 未验。
 
-## 资产命名契约（改一处必须三处同改）
+## 资产命名契约（改一处必须四处同改）
 
-便携包：`Tokenmetry-{版本}-{rid}.zip`，rid ∈ `osx-arm64 | osx-x64 | win-x64 | linux-x64`。
-Windows 安装器：`Tokenmetry-{版本}-win-x64-setup.exe`（Inno 脚本的 `OutputBaseFilename` 即此名）。
-消费方：`scripts/package.sh`（产出）、`.github/workflows/ci.yml`（上传）、
-`src/Tokenmetry.App/Update/UpdateAssets.cs`（应用内「下载更新包」按此名拼直链，并按
-「是否跑在安装目录」在安装器与 zip 之间二选一）。
-`scripts/release.sh --watch` 也按这份清单核对 Release 产物齐全（五条）。
+便携包：`Tokenmetry-{rid}.zip`，rid ∈ `osx-arm64 | osx-x64 | win-x64 | linux-x64`。
+Windows 安装器：`Tokenmetry-win-x64-setup.exe`（Inno 脚本的 `OutputBaseFilename` 即此名）。
+自建中继：`Tokenmetry-relay-linux-x64.tar.gz`。
+消费方：`scripts/package.sh` / `scripts/package-relay.sh`（产出）、`.github/workflows/ci.yml`
+（上传）、`src/Tokenmetry.App/Update/UpdateAssets.cs`（应用内「下载更新包」按此名拼直链，
+并按「是否跑在安装目录」在安装器与 zip 之间二选一）。
+`scripts/release.sh --watch` 也按这份清单核对 Release 产物齐全（六条）。
+文件名里刻意没有版本号：版本由 tag 承担；以后想加别名副本没有意义——固定名本身就是
+`/releases/latest/download/` 能匹配的名字。
 
 ## Windows 安装器（Inno Setup 6）
 
@@ -95,14 +113,19 @@ CI 在打包后紧跟一步静默装/卸冒烟（`/VERYSILENT` 安装 → 确认
 `src/Tokenmetry.App/Tokenmetry.App.csproj` 的 `<Version>`（三段数字）：
 
 - 应用内更新检查的比较基线（程序集版本，`UpdateChecker.CurrentVersion`）；
-- macOS .app 的 `CFBundleShortVersionString`（package.sh 注入）；
+- macOS .app 的 `CFBundleShortVersionString` 与安装器元数据（package.sh / ISCC 注入）；
 - 发版 tag `v{Version}`（release.sh 打 tag，CI 在 tag push 时强制校验一致）；
 - 设置页「关于」区展示值。
+
+`src/Tokenmetry.Relay/Tokenmetry.Relay.csproj` 的 `<Version>` **必须与之相等**（I-056）：
+中继在 `/health` 与 pull 响应里上报版本，客户端据此判断整份快照能力与「中转版本」状态。
+`scripts/release.sh` 一起 bump，CI 的 test job 先校验两者一致再打包。
 
 ## 本地打包（兜底 / 验证）
 
 ```bash
 scripts/package.sh --rids "osx-arm64"           # 或 "osx-arm64 osx-x64 linux-x64"
+scripts/package-relay.sh                        # 中继 AOT（默认 linux-x64；本机冒烟可 --rids osx-arm64）
 ```
 
 macOS 产物为最小 .app bundle：Info.plist 由脚本组装、`app-icon.icns` 用 sips+iconutil 现场生成、
@@ -117,13 +140,14 @@ win-* rid 供本地交叉发布实验。
 ## 发版前预检（AOT）
 
 ```bash
-scripts/aot-check.sh                # 四个发布 RID（osx-arm64 osx-x64 linux-x64 win-x64）
-scripts/aot-check.sh "win-x64"      # 只查一个
+scripts/aot-check.sh                # 应用四个发布 RID + 中继 linux-x64
+scripts/aot-check.sh "win-x64"      # 只查应用的一个（中继始终另查）
 ```
 
-**为什么必须单独查一遍**：AOT 分析器只在 `PublishAot=true` 时跑，日常 `dotnet build` /
-`dotnet test` 看不到，CI 的 `test` job（ubuntu 普通构建）也看不到——只有打完 tag、macOS 与
-Windows 两个打包 job 才会撞。v0.6.0 就是这么踩的：`RelaySyncBackend` 里四处反射 JSON 序列化
+**为什么必须单独查一遍**：应用项目的 AOT 分析器只在 `PublishAot=true` 时跑，日常
+`dotnet build` / `dotnet test` 看不到——只有打完 tag、macOS 与 Windows 两个打包 job 才会撞。
+（中继项目已在 csproj 常开 `IsAotCompatible`，普通构建就拦；脚本里再查一遍自己的 RID。）
+CI 的 `test` job 也加了中继的 `PublishAot=true` 编译，把这类失败提前到打 tag 之前。v0.6.0 就是这么踩的：`RelaySyncBackend` 里四处反射 JSON 序列化
 在打包时变成 16 条 `IL2026`/`IL3050`，`TreatWarningsAsErrors` 直接挡死，release job 被跳过，
 只能删 tag 重跑。脚本只做 `build`（跨平台能做，IL 诊断已全部产出），不做 `publish`
 （需要目标平台原生工具链）。
@@ -137,7 +161,7 @@ Windows 两个打包 job 才会撞。v0.6.0 就是这么踩的：`RelaySyncBacke
 
 ```bash
 scripts/release.sh 0.3.0            # 本地先跑全量测试，再 bump + tag + push
-scripts/release.sh 0.3.0 --watch    # 追加：盯 CI 到完成并核对五资产齐全（自带 45 分钟上限）
+scripts/release.sh 0.3.0 --watch    # 追加：盯 CI 到完成并核对六资产齐全（自带 45 分钟上限）
 ```
 
 前提：main 分支、工作树干净、与远端同步。失败恢复（tag 已推、CI 挂）：
@@ -164,7 +188,7 @@ git push origin :refs/tags/v0.3.0 && git tag -d v0.3.0   # 删 tag
   3. **托盘菜单**：「检查更新」在发现新版本后标题翻成「发现新版本 vX.Y.Z」。
   启动 30 秒后仍有一次静默周检（`AppSettings.LastUpdateCheckUtc` ≥7 天才发请求，成败都记），
   结果同样进横幅。
-- **下载与校验**：按当前平台 RID 挑资产（macOS 分 arm64/x64；Windows/Linux 单资产），GitHub 直链
+- **下载与校验**：按当前平台 RID 拼固定名（`Tokenmetry-{rid}.zip` / 安装器），tag 只进 URL 路径（macOS 分 arm64/x64；Windows/Linux 单资产），GitHub 直链
   + 三个 CN 加速镜像依次尝试，`.part` 中转防半截包，进度百分比进横幅与设置页。完整性三层：
   `Content-Length` 收满 → 载荷头魔数（zip = `PK\x03\x04`，安装器 = PE `MZ`）→ **SHA-256 对账**。
   最后一个不是加强项而是前提：镜像前缀是第三方，没有校验的自更新等于把执行权交给它们；

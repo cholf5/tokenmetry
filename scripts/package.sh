@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Builds release assets into dist/:
-#   dist/Tokenmetry-{VERSION}-{rid}.zip            — rid ∈ osx-arm64 / osx-x64 / win-x64 / linux-x64
-#   dist/Tokenmetry-{VERSION}-win-x64-setup.exe     — Windows 安装器（Inno Setup；需本机有 ISCC，缺则跳过）
+#   dist/Tokenmetry-{rid}.zip            — rid ∈ osx-arm64 / osx-x64 / win-x64 / linux-x64
+#   dist/Tokenmetry-win-x64-setup.exe     — Windows 安装器（Inno Setup；需本机有 ISCC，缺则跳过）
+#
+# 资产名不携带版本号：版本只由 Release 的 tag 回答，固定名同时满足
+# /releases/latest/download/<名> 的直链语义（官网与手工下载用同一个名字）。
 #
 # Usage: scripts/package.sh [--rids "osx-arm64 osx-x64 ..."]
 #
 # The version is read from src/Tokenmetry.App/Tokenmetry.App.csproj <Version>
 # (the same single source the release tag and the in-app update check use) and
-# baked into the asset name, the macOS Info.plist and nothing else — one fact,
-# three consumers.
+# baked into the macOS Info.plist and the installer metadata only — the asset
+# names themselves stay version-free.
 #
 # Asset naming is a cross-component contract: src/Tokenmetry.App/Update/
 # UpdateAssets.cs builds download URLs from exactly these names, and
@@ -169,7 +172,7 @@ build_windows_installer() {
 
   # 安装器从 stage 里的产品名 exe 取料（与 CI 同一布局），版本由 /D 注入。
   "$iscc" "/DMyAppVersion=${APP_VERSION}" "$REPO_ROOT/installer/Tokenmetry.iss" >/dev/null
-  local setup="$DIST/Tokenmetry-${APP_VERSION}-${rid}-setup.exe"
+  local setup="$DIST/Tokenmetry-${rid}-setup.exe"
   [[ -f "$setup" ]] || { echo "安装器产物缺失: $setup" >&2; return 1; }
   echo "    $setup"
 }
@@ -267,7 +270,7 @@ PLIST
     fi
   fi
 
-  APP_ZIP="$DIST/Tokenmetry-${APP_VERSION}-${rid}.zip"
+  APP_ZIP="$DIST/Tokenmetry-${rid}.zip"
   # zip -r into an existing file UPDATES it instead of rebuilding: entries from
   # an earlier run would survive (stale layout mixed with new). Always start
   # from a fresh archive.

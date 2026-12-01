@@ -155,7 +155,7 @@ public sealed class UpdateService
     public async Task DownloadAsync(IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var tag = AvailableTag() ?? throw new InvalidOperationException("no update available");
-        var assetName = UpdateAssets.PickAssetName(tag, _windowsInstalledCopy);
+        var assetName = UpdateAssets.PickAssetName(_windowsInstalledCopy);
         LastError = null;
         SetState(UpdateState.Downloading, LastResult);
         try

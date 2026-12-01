@@ -37,7 +37,7 @@ internal static class SyncEndpoints
         var deviceId = request.Headers["X-Tokenmetry-Device"].FirstOrDefault();
         if (string.IsNullOrEmpty(deviceId))
         {
-            return Results.BadRequest(new { error = "X-Tokenmetry-Device header is required." });
+            return RelayResults.Error("X-Tokenmetry-Device header is required.");
         }
 
         SyncPushRequest? payload;
@@ -47,12 +47,12 @@ internal static class SyncEndpoints
         }
         catch (JsonException)
         {
-            return Results.BadRequest(new { error = "Malformed push payload." });
+            return RelayResults.Error("Malformed push payload.");
         }
 
         if (payload is null)
         {
-            return Results.BadRequest(new { error = "Push payload is required." });
+            return RelayResults.Error("Push payload is required.");
         }
 
         // 畸形载荷 400 化：缺省/显式 null 的两个列表按空批处理（幂等 no-op），不进 NRE 500。
@@ -63,20 +63,20 @@ internal static class SyncEndpoints
         // day 是 usage_rows/rollup 主键成分——乱码 day 会毒化榜单月窗口分桶，进库前锁死 yyyy-MM-dd。
         if (usageFacts.Any(fact => fact.UpdatedAt is null) || sessionFacts.Any(fact => fact.UpdatedAt is null))
         {
-            return Results.BadRequest(new { error = "All pushed rows must carry updatedAt (LWW version)." });
+            return RelayResults.Error("All pushed rows must carry updatedAt (LWW version).");
         }
 
         if (usageFacts.Any(fact => !DateOnly.TryParseExact(
                 fact.Day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)))
         {
-            return Results.BadRequest(new { error = "Usage row day must be a yyyy-MM-dd date." });
+            return RelayResults.Error("Usage row day must be a yyyy-MM-dd date.");
         }
 
         // 单写者不变量：push 只收归属 caller 设备自身的行（归属错行会污染其他设备的单写者 LWW）。
         if (usageFacts.Any(fact => fact.Device != deviceId)
             || sessionFacts.Any(fact => fact.Device != deviceId))
         {
-            return Results.BadRequest(new { error = "All pushed rows must belong to the caller device." });
+            return RelayResults.Error("All pushed rows must belong to the caller device.");
         }
 
         await using var connection = database.OpenConnection();
@@ -88,7 +88,7 @@ internal static class SyncEndpoints
         // 设备行不复活（TouchDeviceAsync UPDATE-only）+ 行不回流 = 解绑语义完整；重新入网只走注册。
         if (!await IsDeviceRegisteredAsync(connection, transaction, account.Id, deviceId, ct))
         {
-            return Results.BadRequest(new { error = "Device is not registered. Register via POST /api/devices first." });
+            return RelayResults.Error("Device is not registered. Register via POST /api/devices first.");
         }
 
         // 整份快照：行身份代切换（host 维度迁移 / 客户端重建）+ 设备行被本机重新权威覆盖。
@@ -170,12 +170,12 @@ internal static class SyncEndpoints
         var deviceId = request.Headers["X-Tokenmetry-Device"].FirstOrDefault();
         if (string.IsNullOrEmpty(deviceId))
         {
-            return Results.BadRequest(new { error = "X-Tokenmetry-Device header is required." });
+            return RelayResults.Error("X-Tokenmetry-Device header is required.");
         }
 
         if (!long.TryParse(request.Query["since"], out var since))
         {
-            return Results.BadRequest(new { error = "since must be an integer seq." });
+            return RelayResults.Error("since must be an integer seq.");
         }
 
         // limit 可调（设计 §4.4；钳到 [1, PullRowLimit]）——测试分页语义与部署调优用。
@@ -185,7 +185,7 @@ internal static class SyncEndpoints
         {
             if (!long.TryParse(rawLimit.FirstOrDefault(), out var parsedLimit))
             {
-                return Results.BadRequest(new { error = "limit must be an integer." });
+                return RelayResults.Error("limit must be an integer.");
             }
 
             limit = (int)Math.Clamp(parsedLimit, 1, PullRowLimit);
@@ -201,7 +201,7 @@ internal static class SyncEndpoints
         // 读事务会握写锁挡住并发 push。
         var seqUpperBound = await AccountSeqAsync(connection, account.Id, ct);
         var response = await ReadPullBatchAsync(connection, account.Id, deviceId, since, seqUpperBound, limit, ct);
-        return Results.Json(response, SyncJsonContext.Default.Options);
+        return RelayResults.Json(response, SyncJsonContext.Default.SyncPullResponse);
     }
 
     /// <summary>pull 的两表行读取 + 续拉游标 + 设备清单；行窗口钉在 (since, seqUpperBound]（快照一致性，见 PullAsync）。</summary>

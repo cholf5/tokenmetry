@@ -14,10 +14,6 @@ internal static class GitHubAuthEndpoints
 {
     public const string HttpClientName = "tokenmetry-github";
 
-    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
-
-    private sealed record ExchangeRequest(string Code);
-
     public static void MapGitHubAuthEndpoints(this WebApplication app)
     {
         // 匿名端点（认证前的身份交换）；/api/auth 前缀在认证中间件中豁免。
@@ -30,10 +26,11 @@ internal static class GitHubAuthEndpoints
                 return Results.NotFound();
             }
 
-            var request = await JsonSerializer.DeserializeAsync<ExchangeRequest>(context.Request.Body, WebJson, context.RequestAborted);
+            var request = await JsonSerializer.DeserializeAsync(
+                context.Request.Body, SyncJsonContext.Default.GitHubCodeRequest, context.RequestAborted);
             if (string.IsNullOrWhiteSpace(request?.Code))
             {
-                return Results.BadRequest(new { error = "code is required." });
+                return RelayResults.Error("code is required.");
             }
 
             var http = httpClientFactory.CreateClient(HttpClientName);
@@ -55,7 +52,7 @@ internal static class GitHubAuthEndpoints
                 return Results.Unauthorized();
             }
 
-            var tokenPayload = await tokenResponse.Content.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+            var tokenPayload = await tokenResponse.Content.ReadFromJsonAsync(RelayJsonContext.Default.JsonElement, context.RequestAborted);
             var accessToken = tokenPayload.TryGetProperty("access_token", out var accessTokenElement) ? accessTokenElement.GetString() : null;
             if (string.IsNullOrEmpty(accessToken))
             {
@@ -72,7 +69,7 @@ internal static class GitHubAuthEndpoints
                 return Results.Unauthorized();
             }
 
-            var user = await userResponse.Content.ReadFromJsonAsync<JsonElement>(context.RequestAborted);
+            var user = await userResponse.Content.ReadFromJsonAsync(RelayJsonContext.Default.JsonElement, context.RequestAborted);
             // /user 形状防御：缺 id 或非数字一律 401，与上游失败路径同形——GitHub 返回异常形状不冒 500。
             if (!user.TryGetProperty("id", out var idElement) || !idElement.TryGetInt64(out var githubId))
             {
@@ -86,7 +83,9 @@ internal static class GitHubAuthEndpoints
             // 3) 按 github_sub upsert 账号 + 签发随机 token（明文只此一次过线，SHA-256 落库）
             var issuedToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
             await database.UpsertGitHubAccountAsync(githubSub, login, avatarUrl, RelayAuth.HashToken(issuedToken), context.RequestAborted);
-            return Results.Json(new SyncTokenResponse(issuedToken, DeviceId: string.Empty), SyncJsonContext.Default.Options);
+            return RelayResults.Json(
+                new SyncTokenResponse(issuedToken, DeviceId: string.Empty),
+                SyncJsonContext.Default.SyncTokenResponse);
         });
     }
 }

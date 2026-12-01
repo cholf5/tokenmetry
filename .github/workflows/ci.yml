@@ -15,25 +15,20 @@
 # check); scripts/release.sh bumps the csproj before tagging, and CI rejects
 # a tag that disagrees.
 #
-# Asset naming contract (five assets + five checksum sidecars):
-# Tokenmetry-{version}-{rid}.zip with rid ∈ {osx-arm64, osx-x64, win-x64,
-# linux-x64}, plus the Windows installer
-# Tokenmetry-{version}-win-x64-setup.exe, plus one <asset>.sha256 per asset
-# (sha256sum format). The in-app updater
+# Asset naming contract (six assets + six checksum sidecars):
+#   Tokenmetry-{rid}.zip              rid ∈ osx-arm64 / osx-x64 / win-x64 / linux-x64
+#   Tokenmetry-win-x64-setup.exe      Windows installer (Inno Setup)
+#   Tokenmetry-relay-linux-x64.tar.gz self-hostable relay, Native AOT (scripts/package-relay.sh)
+# plus one <asset>.sha256 per asset (sha256sum format).
+#
+# File names carry no version: the release tag is the only version statement,
+# and the fixed names make GitHub's /releases/latest/download/<name> endpoint
+# work directly (no alias copies). The in-app updater
 # (src/Tokenmetry.App/Update/UpdateAssets.cs) downloads by exactly these
 # names — renaming assets here breaks "下载更新包" for every installed client,
 # and picking the wrong one for installed copies breaks silent upgrades.
 # The sidecars are mandatory, not optional: self-update refuses to replace
 # files it cannot verify (the download mirrors are third-party proxies).
-#
-# Stable-name aliases (website only, outside the contract above):
-# the release job also uploads unversioned copies
-# Tokenmetry-{windows-x64-setup.exe,windows-x64.zip,macos-arm64.zip,
-# macos-x64.zip,linux-x64.zip}. GitHub's /releases/latest/download/<name>
-# endpoint requires a fixed file name, which versioned assets cannot match, so
-# tokenmetry.app links straight to the latest build instead of the releases
-# page. The updater never reads these aliases — they exist for human clicks
-# and therefore carry no sha256 sidecar.
 name: CI
 
 on:
@@ -139,17 +134,23 @@ jobs:
       # change PE bytes). On failure: scripts/pack-plugin-contract.sh, commit.
       - name: Verify plugin contract package is in sync
         run: dotnet tools/Tokenmetry.PluginValidator/bin/Release/net10.0/Tokenmetry.PluginValidator.dll verify-contract
+      # The relay ships as a Native AOT binary; reflection-based JSON only fails
+      # at AOT runtime. IsAotCompatible keeps the analyzers on in normal builds,
+      # and this PublishAot=true build (compile only) makes IL2026/IL3050 a CI
+      # failure before any tag is pushed.
+      - name: AOT analysis (relay)
+        run: >
+          dotnet build src/Tokenmetry.Relay/Tokenmetry.Relay.csproj -c Release -r linux-x64
+          -p:PublishAot=true
 
   # Packaging jobs run only on tag / manual triggers. The version comes from
   # the csproj <Version> as the single source, read once in the test job.
-  # package.sh emits versioned asset names itself (Tokenmetry-{v}-{rid}.zip).
+  # Asset names stay version-free (scripts/package.sh emits Tokenmetry-{rid}.zip).
   macos:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     needs: test
     runs-on: macos-latest
     timeout-minutes: 30
-    env:
-      VERSION: ${{ needs.test.outputs.version }}
     strategy:
       matrix:
         arch: [arm64, x64]
@@ -161,18 +162,18 @@ jobs:
       - name: Package .app bundle
         run: scripts/package.sh --rids "osx-${{ matrix.arch }}"
       - name: Check asset exists
-        run: test -f "dist/Tokenmetry-${VERSION}-osx-${{ matrix.arch }}.zip"
+        run: test -f "dist/Tokenmetry-osx-${{ matrix.arch }}.zip"
       # The plugin host must ride inside the .app (Contents/MacOS/plugin-host/),
       # signed with the bundle. A missing host silently disables plugins.
       - name: Check plugin host is packaged
         run: |
-          unzip -l "dist/Tokenmetry-${VERSION}-osx-${{ matrix.arch }}.zip" \
+          unzip -l "dist/Tokenmetry-osx-${{ matrix.arch }}.zip" \
             | grep -q "Tokenmetry.app/Contents/MacOS/plugin-host/Tokenmetry.PluginHost" \
             || { echo "::error::plugin host missing from macOS package"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: package-macos-${{ matrix.arch }}
-          path: dist/Tokenmetry-*-osx-*.zip
+          path: dist/Tokenmetry-osx-*.zip
           if-no-files-found: error
 
   windows:
@@ -221,7 +222,7 @@ jobs:
           Copy-Item "dist/publish/win-x64/Tokenmetry.App.exe" "dist/stage/win-x64/Tokenmetry.exe"
           Copy-Item "dist/publish/win-x64-host/*" "dist/stage/win-x64/plugin-host" -Recurse
           if (-not (Test-Path "dist/stage/win-x64/plugin-host/Tokenmetry.PluginHost.exe")) { throw "plugin host missing from portable stage" }
-          Compress-Archive -Path "dist/stage/win-x64/*" -DestinationPath "dist/Tokenmetry-$env:VERSION-win-x64.zip" -Force
+          Compress-Archive -Path "dist/stage/win-x64/*" -DestinationPath "dist/Tokenmetry-win-x64.zip" -Force
       # The installer gets a separate AOT build, not the portable single file:
       # Native AOT cannot be bundled into one file, and once the payload lives in
       # a fixed install directory the single-file form has no upside — AOT drops
@@ -255,7 +256,7 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$env:VERSION" "installer\Tokenmetry.iss"
-          if (-not (Test-Path "dist/Tokenmetry-$env:VERSION-win-x64-setup.exe")) { throw "installer not produced" }
+          if (-not (Test-Path "dist/Tokenmetry-win-x64-setup.exe")) { throw "installer not produced" }
       # Silent install -> files land -> silent uninstall -> files gone. This also
       # proves the [Run] postinstall entry fires under /SILENT (an in-app upgrade
       # must bring the app back on its own), so the installed app is asserted to
@@ -264,7 +265,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = "dist/Tokenmetry-$env:VERSION-win-x64-setup.exe"
+          $setup = "dist/Tokenmetry-win-x64-setup.exe"
           $dir = Join-Path $env:LOCALAPPDATA "Programs/Tokenmetry"
           $exe = Join-Path $dir "Tokenmetry.exe"
 
@@ -316,8 +317,8 @@ jobs:
           # Both the portable zip and the installer: the release ships them as a pair
           # (UpdateAssets picks the installer for installed copies, the zip otherwise).
           path: |
-            dist/Tokenmetry-*-win-x64.zip
-            dist/Tokenmetry-*-win-x64-setup.exe
+            dist/Tokenmetry-win-x64.zip
+            dist/Tokenmetry-win-x64-setup.exe
           if-no-files-found: error
 
   linux:
@@ -336,7 +337,7 @@ jobs:
         run: scripts/package.sh --rids linux-x64
       - name: Check plugin host is packaged
         run: |
-          unzip -l dist/Tokenmetry-*-linux-x64.zip | grep -q "plugin-host/Tokenmetry.PluginHost" \
+          unzip -l dist/Tokenmetry-linux-x64.zip | grep -q "plugin-host/Tokenmetry.PluginHost" \
             || { echo "::error::plugin host missing from Linux package"; exit 1; }
       # Boot smoke under a virtual X server: no human ever double-clicked the
       # Linux build, so this is the closest thing to a launch test CI can do.
@@ -346,7 +347,7 @@ jobs:
       - name: Smoke test (xvfb boot)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb x11-utils >/dev/null
-          mkdir -p smoke && unzip -q dist/Tokenmetry-*-linux-x64.zip -d smoke
+          mkdir -p smoke && unzip -q dist/Tokenmetry-linux-x64.zip -d smoke
           chmod +x smoke/Tokenmetry
           Xvfb :99 -screen 0 1280x1024x24 >/dev/null 2>&1 &
           export DISPLAY=:99
@@ -374,10 +375,34 @@ jobs:
           fi
           kill "$APP_PID" || true
           echo "boot smoke ok (process alive 20s)"
+      # 自建中继的发布件（Native AOT，自包含；目标机不需要 .NET）。冒烟必须跑真实产物：
+      # AOT 下反射 JSON 会在请求时才炸，普通测试（CoreCLR + WebApplicationFactory）测不到。
+      - name: Package relay server (Native AOT)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev >/dev/null
+          scripts/package-relay.sh
+          test -f dist/Tokenmetry-relay-linux-x64.tar.gz
+      - name: Smoke test relay AOT
+        run: |
+          mkdir -p relay-smoke && tar -xzf dist/Tokenmetry-relay-linux-x64.tar.gz -C relay-smoke
+          test -x relay-smoke/Tokenmetry.Relay
+          TOKENMETRY_RELAY_DB="$RUNNER_TEMP/relay-smoke.db" TOKENMETRY_RELAY_TOKEN=smoke-token \
+            ASPNETCORE_URLS=http://127.0.0.1:18080 ./relay-smoke/Tokenmetry.Relay > relay-smoke.log 2>&1 &
+          RELAY_PID=$!
+          for _ in $(seq 1 40); do curl -fsS http://127.0.0.1:18080/health >/dev/null 2>&1 && break; sleep 0.5; done
+          HEALTH=$(curl -fsS http://127.0.0.1:18080/health) || { echo "::error::relay /health unreachable"; cat relay-smoke.log; exit 1; }
+          echo "$HEALTH"
+          echo "$HEALTH" | grep -q '"status":"ok"' || { echo "::error::relay /health status"; exit 1; }
+          echo "$HEALTH" | grep -q "\"version\":\"${VERSION}\"" || { echo "::error::relay version mismatch (expected ${VERSION})"; exit 1; }
+          # 同二进制内嵌运维 CLI 也要活着（部署脚本的 token add/list 依赖它）。
+          TOKENMETRY_RELAY_DB="$RUNNER_TEMP/relay-smoke.db" ./relay-smoke/Tokenmetry.Relay token list
+          kill "$RELAY_PID" || true
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux-x64
-          path: dist/Tokenmetry-*-linux-x64.zip
+          path: |
+            dist/Tokenmetry-linux-x64.zip
+            dist/Tokenmetry-relay-linux-x64.tar.gz
           if-no-files-found: error
 
   release:
@@ -410,21 +435,6 @@ jobs:
             sha256sum "$f" > "$f.sha256"
           done
           ls -l *.sha256
-      # 官网直链副本：tokenmetry.app 用 /releases/latest/download/<固定名> 直接下发安装包，
-      # 该端点要求文件名字面固定，带版本号的原名匹配不上。故额外 cp 一份固定名副本；
-      # 原名与 sidecar 一律不动（应用内自更新的硬契约，见文件头）。
-      # 放在 sidecar 之后，避免给副本生成多余的 .sha256；
-      # 下一步的 gh release upload dist/* 会把它们一并上传。
-      - name: Generate stable-name aliases for tokenmetry.app
-        run: |
-          cd dist
-          VERSION="${GITHUB_REF_NAME#v}"
-          cp "Tokenmetry-${VERSION}-win-x64-setup.exe" Tokenmetry-windows-x64-setup.exe
-          cp "Tokenmetry-${VERSION}-win-x64.zip"       Tokenmetry-windows-x64.zip
-          cp "Tokenmetry-${VERSION}-osx-arm64.zip"     Tokenmetry-macos-arm64.zip
-          cp "Tokenmetry-${VERSION}-osx-x64.zip"       Tokenmetry-macos-x64.zip
-          cp "Tokenmetry-${VERSION}-linux-x64.zip"     Tokenmetry-linux-x64.zip
-          ls -l Tokenmetry-windows-* Tokenmetry-macos-* Tokenmetry-linux-*
       - name: Create release and upload assets
         env:
           GH_TOKEN: ${{ github.token }}

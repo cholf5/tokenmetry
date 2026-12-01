@@ -111,7 +111,7 @@ public class UpdateServiceTests
     public async Task DownloadAsync_rejects_a_payload_whose_hash_does_not_match_and_deletes_it()
     {
         using var fixture = new SwapFixture();
-        var path = Path.Combine(fixture.DownloadDirectory, UpdateAssets.AssetFileName("v0.3.0"));
+        var path = Path.Combine(fixture.DownloadDirectory, UpdateAssets.AssetFileName());
         var (service, _) = Create(
             _ => FakeUpdateHttpHandler.Redirect("/cholf5/tokenmetry/releases/tag/v0.3.0"),
             downloader: fixture.Downloader(fixture.ValidZipBytes(), new string('0', 64)));
@@ -162,7 +162,7 @@ public class UpdateServiceTests
 
         var act = async () => await service.DownloadAsync();
         (await act.Should().ThrowAsync<UpdateStageUnavailableException>())
-            .Which.ArchivePath.Should().Be(Path.Combine(fixture.DownloadDirectory, UpdateAssets.AssetFileName("v0.3.0")));
+            .Which.ArchivePath.Should().Be(Path.Combine(fixture.DownloadDirectory, UpdateAssets.AssetFileName()));
         revealed.Should().ContainSingle(); // 「目录不可写」退回到下载 + 打开所在位置，不是死路
         service.State.Should().Be(UpdateState.Available);
     }
@@ -186,7 +186,7 @@ public class UpdateServiceTests
 
         service.State.Should().Be(UpdateState.Restarting);
         started.Should().ContainSingle();
-        Path.GetFileName(started[0].Path).Should().Be("Tokenmetry-0.3.0-win-x64-setup.exe");
+        Path.GetFileName(started[0].Path).Should().Be("Tokenmetry-win-x64-setup.exe");
         started[0].Args.Should().Be(UpdateInstaller.SilentArguments);
         restarted.Should().BeTrue();
     }

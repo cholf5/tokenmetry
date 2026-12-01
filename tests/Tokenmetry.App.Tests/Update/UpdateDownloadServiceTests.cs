@@ -55,9 +55,9 @@ public class UpdateDownloadServiceTests : IDisposable
         var payload = ExePayload("fake installer bytes");
         var service = CreateService(new FakeUpdateHttpHandler(_ => FakeUpdateHttpHandler.Bytes(payload)));
 
-        var path = await service.DownloadAsync("v0.3.1", "Tokenmetry-0.3.1-win-x64-setup.exe");
+        var path = await service.DownloadAsync("v0.3.1", "Tokenmetry-win-x64-setup.exe");
 
-        Path.GetFileName(path).Should().Be("Tokenmetry-0.3.1-win-x64-setup.exe");
+        Path.GetFileName(path).Should().Be("Tokenmetry-win-x64-setup.exe");
         (await File.ReadAllBytesAsync(path)).Should().Equal(payload);
     }
 
@@ -67,7 +67,7 @@ public class UpdateDownloadServiceTests : IDisposable
         var service = CreateService(new FakeUpdateHttpHandler(_ =>
             FakeUpdateHttpHandler.Bytes(Encoding.UTF8.GetBytes("<!DOCTYPE html><html>rate limited"))));
 
-        var act = () => service.DownloadAsync("v0.3.1", "Tokenmetry-0.3.1-win-x64-setup.exe");
+        var act = () => service.DownloadAsync("v0.3.1", "Tokenmetry-win-x64-setup.exe");
 
         await act.Should().ThrowAsync<InvalidOperationException>();
         Directory.GetFiles(_dir).Should().BeEmpty();
@@ -83,7 +83,7 @@ public class UpdateDownloadServiceTests : IDisposable
 
         var path = await service.DownloadAsync("v0.3.0");
 
-        Path.GetFileName(path).Should().Be(UpdateAssets.AssetFileName("v0.3.0"));
+        Path.GetFileName(path).Should().Be(UpdateAssets.AssetFileName());
         Path.GetDirectoryName(path).Should().Be(_dir);
         (await File.ReadAllBytesAsync(path)).Should().Equal(payload);
         Directory.GetFiles(_dir).Should().ContainSingle(); // .part 已改名，无残留

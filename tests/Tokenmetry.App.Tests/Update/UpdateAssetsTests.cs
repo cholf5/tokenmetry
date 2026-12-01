@@ -22,9 +22,11 @@ public class UpdateAssetsTests
     }
 
     [Fact]
-    public void AssetFileName_bakes_tag_version_and_rid()
+    public void AssetFileName_carries_only_the_rid_never_the_version()
     {
-        UpdateAssets.AssetFileName("v0.3.0").Should().Be($"Tokenmetry-0.3.0-{UpdateAssets.PickRid()}.zip");
+        // 版本由 Release 的 tag 回答；文件名固定 = /releases/latest/download/<名> 可直接取最新版。
+        UpdateAssets.AssetFileName().Should().Be($"Tokenmetry-{UpdateAssets.PickRid()}.zip");
+        UpdateAssets.AssetFileName().Should().NotContain("0.3.0");
     }
 
     [Fact]
@@ -51,18 +53,18 @@ public class UpdateAssetsTests
     [Fact]
     public void PickAssetName_installed_copy_takes_the_installer_others_take_the_zip()
     {
-        UpdateAssets.PickAssetName("v0.3.1", windowsInstalledCopy: true)
-            .Should().Be("Tokenmetry-0.3.1-win-x64-setup.exe");
-        UpdateAssets.PickAssetName("v0.3.1", windowsInstalledCopy: false)
-            .Should().Be($"Tokenmetry-0.3.1-{UpdateAssets.PickRid()}.zip");
+        UpdateAssets.PickAssetName(windowsInstalledCopy: true)
+            .Should().Be("Tokenmetry-win-x64-setup.exe");
+        UpdateAssets.PickAssetName(windowsInstalledCopy: false)
+            .Should().Be($"Tokenmetry-{UpdateAssets.PickRid()}.zip");
     }
 
     [Fact]
     public void Installer_asset_name_matches_the_ci_and_package_sh_output()
     {
-        // 三处同改契约：package.sh / ci.yml 出 dist/Tokenmetry-{版本}-win-x64-setup.exe，
+        // 三处同改契约：package.sh / ci.yml 出 dist/Tokenmetry-win-x64-setup.exe，
         // Inno 脚本的 OutputBaseFilename 与这里必须逐字相同。
-        UpdateAssets.InstallerAssetFileName("v9.9.9").Should().Be("Tokenmetry-9.9.9-win-x64-setup.exe");
+        UpdateAssets.InstallerAssetFileName().Should().Be("Tokenmetry-win-x64-setup.exe");
     }
 
     [Theory]

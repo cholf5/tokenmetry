@@ -22,7 +22,7 @@ internal static class SettingsEndpoints
             var account = (RelayAccount)context.Items[RelayAuth.AccountItemKey]!;
             await using var connection = database.OpenConnection();
             var rows = await ReadAllAsync(connection, account.Id, ct);
-            return Results.Json(new SettingsSyncResponse(rows), SyncJsonContext.Default.Options);
+            return RelayResults.Json(new SettingsSyncResponse(rows), SyncJsonContext.Default.SettingsSyncResponse);
         });
 
         app.MapPut("/api/me/settings", async (HttpContext context, RelayDatabase database, CancellationToken ct) =>
@@ -37,17 +37,17 @@ internal static class SettingsEndpoints
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "Malformed settings payload." });
+                return RelayResults.Error("Malformed settings payload.");
             }
 
             if (payload?.Settings is null || payload.Settings.Count == 0)
             {
-                return Results.BadRequest(new { error = "settings is required and must not be empty." });
+                return RelayResults.Error("settings is required and must not be empty.");
             }
 
             if (payload.Settings.Count > MaxItems)
             {
-                return Results.BadRequest(new { error = $"at most {MaxItems} settings per request." });
+                return RelayResults.Error($"at most {MaxItems} settings per request.");
             }
 
             // 重复 key 以最后一笔为准（同批内的顺序语义）；校验先于任何落库。
@@ -56,12 +56,12 @@ internal static class SettingsEndpoints
             {
                 if (update?.Key is not { Length: > 0 } key || key.Length > MaxKeyLength)
                 {
-                    return Results.BadRequest(new { error = $"key is required and must be at most {MaxKeyLength} characters." });
+                    return RelayResults.Error($"key is required and must be at most {MaxKeyLength} characters.");
                 }
 
                 if (update.Value is null || update.Value.Length > MaxValueLength)
                 {
-                    return Results.BadRequest(new { error = $"value is required and must be at most {MaxValueLength} characters." });
+                    return RelayResults.Error($"value is required and must be at most {MaxValueLength} characters.");
                 }
 
                 updates[key] = update.Value;
@@ -92,7 +92,7 @@ internal static class SettingsEndpoints
                 .Select(pair => new SyncedSetting(pair.Key, pair.Value, now))
                 .OrderBy(row => row.Key, StringComparer.Ordinal)
                 .ToList();
-            return Results.Json(new SettingsSyncResponse(written), SyncJsonContext.Default.Options);
+            return RelayResults.Json(new SettingsSyncResponse(written), SyncJsonContext.Default.SettingsSyncResponse);
         });
     }
 
