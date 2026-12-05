@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# 本仓库用 .githooks 覆盖了全局 core.hooksPath；
+# 这里把机器级 pre-commit（例如隐私信息扫描）接回来，保持原有检查不丢。
+# 机器上没有配置全局钩子时直接放行。
+
+set -uo pipefail
+
+global=$(git config --global --get core.hooksPath 2>/dev/null || true)
+if [ -n "$global" ] && [ -f "$global/pre-commit" ]; then
+  exec bash "$global/pre-commit" "$@"
+fi
+exit 0

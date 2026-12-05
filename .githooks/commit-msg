@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# 拒绝过长的提交信息（按字符计，注释行不计；合并提交与空消息交给 git 自判）。
+#
+# 默认上限 300 字；仓库内可调：
+#   git config --local commitmsg.maxChars 400   # 放宽/收紧
+#   git config --local commitmsg.maxChars 0     # 关闭检查
+# 确属有意为之可临时跳过：git commit --no-verify
+
+set -uo pipefail
+
+msg_file="${1:-}"
+[ -n "$msg_file" ] && [ -r "$msg_file" ] || exit 0
+
+limit=$(git config --get commitmsg.maxChars 2>/dev/null || true)
+case "$limit" in
+  ''|*[!0-9]*) limit=300 ;;
+esac
+[ "$limit" -eq 0 ] && exit 0
+
+cleaned=$(git stripspace --strip-comments < "$msg_file" 2>/dev/null) || exit 0
+[ -n "$cleaned" ] || exit 0
+
+first_line=${cleaned%%$'\n'*}
+case "$first_line" in
+  "Merge "*|"merge "*) exit 0 ;;
+esac
+
+if command -v perl >/dev/null 2>&1; then
+  chars=$(printf '%s' "$cleaned" | perl -CSD -0777 -ne 's/^\s+|\s+$//g; print length')
+else
+  # 兜底：非 UTF-8 locale 下 wc -m 可能按字节计，仅作最后手段。
+  chars=$(printf '%s' "$cleaned" | wc -m)
+fi
+chars=${chars//[[:space:]]/}
+[ -n "$chars" ] || exit 0
+
+if [ "$chars" -gt "$limit" ]; then
+  echo "" >&2
+  echo "✋ commit-msg: 提交信息过长 —— 共 ${chars} 字，上限 ${limit} 字" >&2
+  echo "   标题: ${first_line}" >&2
+  echo "   请精简成一句标题 + 少量要点；确属有意为之可用 git commit --no-verify 跳过。" >&2
+  echo "   （上限按 commitmsg.maxChars 调整，0 关闭）" >&2
+  echo "" >&2
+  exit 1
+fi
+
+exit 0
