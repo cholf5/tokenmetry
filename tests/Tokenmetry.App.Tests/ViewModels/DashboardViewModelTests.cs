@@ -108,6 +108,86 @@ public class DashboardViewModelTests
         raised.Should().Be(0);
     }
 
+    // ---- 轮次终态信号（弹层「正在工作」横幅的轮次信号；不能拿 TodayTokens 值变化顶替）----
+
+    [Fact]
+    public async Task RefreshAsync_RaisesRefreshRoundCompleted_EveryRound_EvenWhenTodayTokensUnchanged()
+    {
+        // 静态数据源连刷三轮：TodayTokens 的 PropertyChanged 只在首轮响一次（值不变不触发），轮次
+        // 信号必须三轮各一次。上一版弹层速率机拿值变化当轮次信号——今日总量一停（没有 Agent 在
+        // 干活）就再没有下一拍，最后一拍 Active 取样永久挂账，「X 正在工作」横幅停不下来。
+        var rounds = 0;
+        var todayTokensChanges = 0;
+        var viewModel = CreateDashboardViewModel(
+            new FakeUsageStore(),
+            new FakeUsageDataSource(new List<DailyUsageSummary> { new() { Date = "2026-06-19", TotalTokens = 1000 } }),
+            new AppSettings(),
+            new FixedDateRangeService("2026-06-19"));
+        viewModel.RefreshRoundCompleted += (_, _) => rounds++;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(DashboardViewModel.TodayTokens))
+            {
+                todayTokensChanges++;
+            }
+        };
+
+        await viewModel.RefreshAsync();
+        await viewModel.RefreshAsync();
+        await viewModel.RefreshAsync();
+
+        todayTokensChanges.Should().Be(1, "值变化信号不是轮次信号");
+        rounds.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_RaisesRefreshRoundCompleted_OnNoDataAndErrorRounds()
+    {
+        // 零数据 / 失败轮同样发：弹层据此把上一轮 Active 取样按「本轮无增量」翻回 Idle，
+        // 不让「正在工作」在扫描失败期间挂死。
+        var rounds = 0;
+        var today = new FixedDateRangeService("2026-06-19");
+
+        var empty = CreateDashboardViewModel(
+            new FakeUsageStore(),
+            new FakeUsageDataSource(new List<DailyUsageSummary>()),
+            new AppSettings(),
+            today);
+        empty.RefreshRoundCompleted += (_, _) => rounds++;
+        await empty.RefreshAsync();
+        empty.Status.Should().Be("no data");
+
+        var failing = CreateDashboardViewModel(
+            new FakeUsageStore(),
+            new FakeUsageDataSource(new List<DailyUsageSummary>(), throws: true),
+            new AppSettings(),
+            today);
+        failing.RefreshRoundCompleted += (_, _) => rounds++;
+        await failing.RefreshAsync();
+        failing.Status.Should().Be("error");
+
+        rounds.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_SignalsRoundBeforeSameRoundAnomalies()
+    {
+        // 顺序契约：弹层在轮次信号处清上一轮异常徽标，本轮异常随后置回——信号若晚于同轮异常，
+        // 徽标会被清掉（徽标靠「异常轮次每轮置回」维持，见上）。
+        var order = new List<string>();
+        var viewModel = CreateDashboardViewModel(
+            new FakeUsageStore(),
+            new FakeUsageDataSource(SpikeRows()),
+            new AppSettings(),
+            new FixedDateRangeService("2026-06-19"));
+        viewModel.RefreshRoundCompleted += (_, _) => order.Add("round");
+        viewModel.AnomalyDetected += (_, _) => order.Add("anomaly");
+
+        await viewModel.RefreshAsync();
+
+        order.Should().Equal("round", "anomaly");
+    }
+
     [Fact]
     public void Constructor_WarmsCacheOnly_DoesNotTriggerRefresh()
     {
@@ -257,11 +337,13 @@ public class DashboardViewModelTests
     {
         private readonly List<DailyUsageSummary> _rows;
         private readonly bool _persistsFacts;
+        private readonly bool _throws;
 
-        public FakeUsageDataSource(List<DailyUsageSummary> rows, bool persistsFacts = false)
+        public FakeUsageDataSource(List<DailyUsageSummary> rows, bool persistsFacts = false, bool throws = false)
         {
             _rows = rows;
             _persistsFacts = persistsFacts;
+            _throws = throws;
         }
 
         public bool PersistsFacts => _persistsFacts;
@@ -271,7 +353,9 @@ public class DashboardViewModelTests
         public Task<List<DailyUsageSummary>> GetDailyUsageAsync(CancellationToken ct = default)
         {
             CallCount++;
-            return Task.FromResult(_rows);
+            return _throws
+                ? throw new InvalidOperationException("scan failed")
+                : Task.FromResult(_rows);
         }
     }
 

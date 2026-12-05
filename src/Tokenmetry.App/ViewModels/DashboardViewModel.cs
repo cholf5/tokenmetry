@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,6 +22,8 @@ namespace Tokenmetry.App.ViewModels;
 ///       成本异常检测（AnomalyDetector → AnomalyDetected 事件，弹层 KPI 徽标消费；in-app toast
 ///       通知通道 Q-016 整体删除——日累计异常全天为真，分钟级刷新下重弹扰民）；</item>
 /// <item>成败口径：Status == "error" 即本轮失败（接线层据此向设置页如实上报）。</item>
+/// <item><see cref="RefreshRoundCompleted"/>：每轮终态恰好发一次（成功 / 零数据 / 失败都发），
+///       先于同轮 <see cref="AnomalyDetected"/>——弹层速率机（「正在工作」横幅）的轮次信号。</item>
 /// </list>
 /// 构造时机<b>只热缓存</b>（LoadFromCacheAsync，fire-and-forget），不自触发扫描：首轮采集刷新由
 /// App 启动路径 BeginStartupDataRefreshAsync 唯一持有（毫秒级后必然触发且负责初始化遮罩）。
@@ -110,6 +113,16 @@ public partial class DashboardViewModel : ViewModelBase
     /// </summary>
     public event EventHandler<AnomalyRaised>? AnomalyDetected;
 
+    /// <summary>
+    /// 一轮采集刷新的终态信号：<see cref="RefreshAsync"/> 每轮恰好发一次，成功 / 零数据 / 失败三种结局
+    /// 都发，且先于本轮 <see cref="AnomalyDetected"/>（弹层在轮次信号处清上一轮徽标，顺序反了会吞掉
+    /// 本轮异常）。不能拿 <see cref="TodayTokens"/> 的 PropertyChanged 顶替：那是值变化信号——今日总量
+    /// 一停（没有 Agent 在干活）就不再触发，订阅方最后一次 Active 取样永久挂账，「X 正在工作」横幅
+    /// 停不下来。失败 / 零数据轮同样发：订阅方据此把上一轮取样按「本轮无增量」翻回 Idle，不让
+    /// 「正在工作」在扫描失败期间挂死。
+    /// </summary>
+    public event EventHandler? RefreshRoundCompleted;
+
     public DashboardViewModel(
         DashboardService dashboardService,
         CacheService cacheService,
@@ -193,6 +206,8 @@ public partial class DashboardViewModel : ViewModelBase
         IsLoading = true;
         Status = "refreshing";
         DebugInfo = string.Empty;
+        // 本轮异常先收集、轮次终态信号之后再逐条 raise（RefreshRoundCompleted 契约：先于同轮异常）
+        var detectedAnomalies = new List<AnomalyRaised>();
         try
         {
             var rows = await _dataSource.GetDailyUsageAsync();
@@ -219,7 +234,7 @@ public partial class DashboardViewModel : ViewModelBase
                 {
                     // 用户可见文案在 App 层按 Kind 实时取串（Core 的 AnomalyNotice.Message 是
                     // 数据层细节，不直接展示——语言跟随 UI）；未知 Kind 如实回落原文。
-                    AnomalyDetected?.Invoke(this, new AnomalyRaised(
+                    detectedAnomalies.Add(new AnomalyRaised(
                         FormatAnomalyMessage(anomaly, recentHistory.Count),
                         anomaly.Ratio));
                 }
@@ -239,6 +254,13 @@ public partial class DashboardViewModel : ViewModelBase
         finally
         {
             IsLoading = false;
+        }
+
+        // 轮次终态：ok / no data / error 三种结局都恰好发一次（try/catch 之外，一轮内不会被发两次）
+        RefreshRoundCompleted?.Invoke(this, EventArgs.Empty);
+        foreach (var anomaly in detectedAnomalies)
+        {
+            AnomalyDetected?.Invoke(this, anomaly);
         }
     }
 }

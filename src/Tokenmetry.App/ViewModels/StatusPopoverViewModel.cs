@@ -46,7 +46,7 @@ public sealed record RefreshRateSample(
 }
 
 /// <summary>
-/// 全局速率跟踪器（D-015 修正项 4，挂 DashboardViewModel 的 TodayTokens 每轮回写）：
+/// 全局速率跟踪器（D-015 修正项 4，挂 DashboardViewModel 的 RefreshRoundCompleted 逐轮喂样）：
 /// 首轮只定基线不显速率（卡定「首轮无上一轮基线不显速率」）。分 Agent 的差值不在此处——
 /// DashboardViewModel 只有总量回写，Agent 快照对由弹层 VM 自己的相邻两次查询结果配对
 /// （<see cref="StatusPopoverViewModel.ComputeAgentRates"/>，同一差值÷间隔公式）。
@@ -67,7 +67,7 @@ internal sealed class RefreshRateTracker
     private DateTimeOffset _prevAt;
     private DateTimeOffset? _lastIncrementAt;
 
-    /// <summary>喂入一轮今日 tokens 回写，返回本轮取样（全局速率 + 最近活动时刻）。
+    /// <summary>喂入一轮刷新终态的今日 tokens，返回本轮取样（全局速率 + 最近活动时刻）。
     /// 首次喂入只定基线（卡定「首轮无上一轮基线不显速率」）。</summary>
     public RefreshRateSample Feed(long totalTokens, DateTimeOffset at)
     {
@@ -186,7 +186,7 @@ public sealed class StatusPopoverModelRowViewModel
 /// D-015 状态栏快捷信息窗的内容层 VM：信息架构按原型锁定（头部状态灯 + 三格 KPI + Token 构成条
 /// + 主要 Agent Top4 + footer 快捷入口），数据全走既有管线——KPI/构成/Agent 用
 /// <see cref="IUsageQueryService"/> 今日窗口（与总览页同源同口径），速率用修正项 4 的差值口径
-/// （全局速率挂 <see cref="DashboardViewModel.TodayTokens"/> 每轮回写，分 Agent 用相邻两次
+/// （全局速率挂 <see cref="DashboardViewModel.RefreshRoundCompleted"/> 逐轮喂样，分 Agent 用相邻两次
 /// Agent 查询快照配对），异常接 <see cref="DashboardViewModel.AnomalyDetected"/> 同源信号落
 /// 今日花费 KPI 徽标（Q-011：不进 banner 抢占速率）。
 /// <para>线程纪律同 MainWindowViewModel：DashboardViewModel 的事件在线程池线程 raise，
@@ -194,6 +194,8 @@ public sealed class StatusPopoverModelRowViewModel
 /// OverviewViewModel——弹层反复开关/轮次并发时旧响应在序号比对处丢弃）。</para>
 /// <para>生命周期：壳层（D-016）创建并持有到进程结束；查询只发生在可见期（OnShown/OnHidden
 /// 由壳层调用），速率/状态机不受可见性影响（轮次信号始终喂入，重新打开时状态即时正确）。
+/// 轮次信号是「一轮刷新的终态」而非「今日总量变了」：Active 只能由下一轮的取样翻回 Idle，
+/// 信号搭在 TodayTokens 的值变化上时，增量一停就没有下一拍，「正在工作」会一直挂着。
 /// 导航回调由壳层注入（Action 单向，同 D-007 选型——VM 不反向引用外壳与弹窗）；null（测试/预览）
 /// 时点击 no-op。Dispose 退订 DashboardViewModel（测试卫生；壳层持有场景随进程结束不退订）。</para>
 /// </summary>
@@ -235,10 +237,11 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
     private Dictionary<string, long> _lastAgentTokens = new();
     private DateTimeOffset _lastAgentSnapshotAt = DateTimeOffset.MinValue;
 
-    /// <summary>最近一次 Apply 算出的分 Agent 正增量（Active banner 的归属用）：归属只需回答「谁在长」，
-    /// 不设速率窗口——弹层刚打开、快照间隔超窗时也能指认（否则刚打开的横幅长期落不了名字）；
+    /// <summary>最近一次 Apply 定下的横幅归属（Active banner 标题的名字来源；null = 无正增量可得，
+    /// 落通用标题）。归属只需回答「谁在长」，不设速率窗口——弹层刚打开、快照间隔超窗时也能指认
+    /// （否则刚打开的横幅长期落不了名字）；定名口径见 <see cref="ResolveBannerAgent"/>。
     /// 速率值（Agent 行副题「当前 X/min」）不走此字段，由 Apply 内局部增量速率直供。</summary>
-    private IReadOnlyDictionary<string, long> _lastAgentDeltas = new Dictionary<string, long>();
+    private string? _lastBannerAgent;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LiveText), nameof(StateClassActive))]
@@ -330,8 +333,9 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
         {
             _dashboard.PropertyChanged += OnDashboardPropertyChanged;
             _dashboard.AnomalyDetected += OnAnomalyDetected;
-            // 基线不在此处预喂：构造后的第一次回写（含缓存热载）按"首轮"只定基线——
-            // 卡定「首轮无上一轮基线不显速率」。IsScanning 同步当前扫描态。
+            _dashboard.RefreshRoundCompleted += OnRefreshRoundCompleted;
+            // 基线不在此处预喂：首轮真实刷新按"首轮"只定基线——卡定「首轮无上一轮基线不显速率」。
+            // IsScanning 同步当前扫描态。
             IsScanning = _dashboard.IsLoading;
         }
     }
@@ -342,6 +346,7 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
         {
             _dashboard.PropertyChanged -= OnDashboardPropertyChanged;
             _dashboard.AnomalyDetected -= OnAnomalyDetected;
+            _dashboard.RefreshRoundCompleted -= OnRefreshRoundCompleted;
         }
     }
 
@@ -397,7 +402,7 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
     /// LoadAgentOptionsAsync 约定）。</summary>
     public Task ReloadAsync() => ReloadAsyncAt(DateTimeOffset.Now);
 
-    /// <summary>带快照时刻的重查：分 Agent 速率的时间基准用触发它的那轮回写时刻（比"查完那一刻"
+    /// <summary>带快照时刻的重查：分 Agent 速率的时间基准用触发它的那轮刷新终态时刻（比"查完那一刻"
     /// 更接近相邻两轮的真实间隔）。internal 供测试注入合成时刻。P0-2 起经复合快照入口一次装载
     /// KPI/构成/Agent/模型（单次 facts + 单次 sessions 全表读）；最近活动探针（会话头几页）口径
     /// 不同（跨日排序取最近），仍单独走 GetSessionsAsync。</summary>
@@ -476,13 +481,19 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
         var currentTokens = agents.ToDictionary(a => a.Key, a => a.TotalTokens);
         var agentRates = ComputeAgentRates(_lastAgentTokens, _lastAgentSnapshotAt, currentTokens, snapshotAt);
         var agentDeltas = ComputeAgentDeltas(_lastAgentTokens, currentTokens);
-        _lastAgentTokens = currentTokens;
-        _lastAgentSnapshotAt = snapshotAt;
-        _lastAgentDeltas = agentDeltas;
+        // 上次快照能否代表「上一轮」：有快照且间隔在速率窗口内才是相邻两轮的配对；超窗（弹层久关
+        // 重开的首轮）/ 缺席时增量是整个关闭期的累计，归属改按最近活动定名（ResolveBannerAgent）
+        var previousSnapshotIsFresh = _lastAgentTokens.Count > 0
+            && _lastAgentSnapshotAt != DateTimeOffset.MinValue
+            && snapshotAt - _lastAgentSnapshotAt <= RefreshRateTracker.MaxInterval;
 
         var lastActiveByAgent = sessions.Rows
             .GroupBy(r => r.Agent)
             .ToDictionary(g => g.Key, g => g.Max(r => r.LastSeenAt));
+
+        _lastAgentTokens = currentTokens;
+        _lastAgentSnapshotAt = snapshotAt;
+        _lastBannerAgent = ResolveBannerAgent(agentDeltas, previousSnapshotIsFresh, lastActiveByAgent);
 
         TopAgents = agents
             .Where(a => a.TotalTokens > 0)
@@ -516,7 +527,7 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
                 _modelAvatars is { } avatars ? avatars.Resolve : null))
             .ToList();
 
-        // banner 的增量归属吃本 Apply 的新鲜 Agent 增量（轮次回写先于查询完成，归属滞后一轮时在此校正）
+        // banner 的增量归属吃本 Apply 的新鲜 Agent 增量（轮次信号先于查询完成，归属滞后一轮时在此校正）
         RecomputeState();
     }
 
@@ -587,11 +598,10 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 横幅归属口径的分 Agent 正增量（与 <see cref="ComputeAgentRates"/> 同一对快照，但不设间隔窗口）：
-    /// 归属只回答「这轮谁在长」，速率值才需要窗口防荒谬。上次快照缺席的 Agent 按现值全量计增量
-    ///（今日窗口语义：上次缺席 = 今日尚无记录 ⟹ 现值全部产生于间隔内；代价是弹层久关重开的首轮
-    /// 归属指向「距上次快照累计最多者」，可能滞后于当下干活的人，一轮内校正）；零增量/回落不产出。
-    /// internal 纯函数供测试对账。
+    /// 横幅归属候选集（与 <see cref="ComputeAgentRates"/> 同一对快照，但不设间隔窗口）：
+    /// 自上次 Agent 快照以来有正增量的 Agent 及其增量。上次快照缺席的 Agent 按现值全量计增量
+    ///（今日窗口语义：上次缺席 = 今日尚无记录 ⟹ 现值全部产生于间隔内）。零增量 / 回落不产出。
+    /// 定名口径见 <see cref="ResolveBannerAgent"/>。internal 纯函数供测试对账。
     /// </summary>
     internal static IReadOnlyDictionary<string, long> ComputeAgentDeltas(
         IReadOnlyDictionary<string, long> previous,
@@ -610,6 +620,50 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
         return deltas;
     }
 
+    /// <summary>
+    /// 横幅归属（「X 正在工作」的 X；null = 无候选，调用方落通用标题）。候选 = 自上次 Agent 快照以来
+    /// 有正增量的 Agent（<see cref="ComputeAgentDeltas"/>）——归属只需回答「谁在长」，速率值才需要
+    /// 窗口防荒谬，两者解耦后超窗场景照常指认。
+    /// <list type="bullet">
+    /// <item>上次快照新鲜（相邻两轮的配对）→ 正增量最大者：增量就是这一轮的长势。</item>
+    /// <item>上次快照陈旧（弹层久关重开的首轮 / 上次缺席）→ 增量是整个关闭期的累计，最大者未必是
+    /// 此刻在长的人：远端 Agent 早先干了大活、早已停下，本机 Agent 此刻才刚开工，累计口径会把名字
+    /// 钉在早已停下的那个身上（要一轮之后才校正，而用户恰恰是重开那一刻在看）。此时在候选里改按
+    /// 「最近活动」定名（会话探针的 LastSeenAt，与行副题「最近活动 hh:mm」同源）；最大增量者没有
+    /// 会话数据时无从证伪，维持原判。</item>
+    /// </list>
+    /// internal 纯函数供测试对账。
+    /// </summary>
+    internal static string? ResolveBannerAgent(
+        IReadOnlyDictionary<string, long> deltas,
+        bool previousSnapshotIsFresh,
+        IReadOnlyDictionary<string, DateTimeOffset> lastActiveByAgent)
+    {
+        if (deltas.Count == 0)
+        {
+            return null;
+        }
+
+        var topAgent = deltas
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .First()
+            .Key;
+        if (previousSnapshotIsFresh || !lastActiveByAgent.ContainsKey(topAgent))
+        {
+            return topAgent;
+        }
+
+        // 候选里最近活动的那个（并列按增量、键序数定死，不随字典枚举序漂移）
+        return deltas
+            .Where(kv => lastActiveByAgent.ContainsKey(kv.Key))
+            .OrderByDescending(kv => lastActiveByAgent[kv.Key])
+            .ThenByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .First()
+            .Key;
+    }
+
     // ── 刷新线信号（DashboardViewModel，线程池线程 raise → marshal）──
 
     private void OnDashboardPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -619,22 +673,36 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (e.PropertyName == nameof(DashboardViewModel.TodayTokens))
+        // 扫描中灯：Status=="refreshing"（或 IsLoading）置位；轮次终态（ok/no data/error）复位。
+        // 今日 tokens 的 PropertyChanged 不在这里处理——值变化信号当不了轮次信号（总量不变不触发），
+        // 速率机吃 OnRefreshRoundCompleted。
+        if (e.PropertyName is nameof(DashboardViewModel.Status) or nameof(DashboardViewModel.IsLoading))
         {
-            var tokens = _dashboard.TodayTokens;
-            RunOnUIThread(() => HandleTodayTokensRound(tokens, DateTimeOffset.Now));
-        }
-        else if (e.PropertyName is nameof(DashboardViewModel.Status) or nameof(DashboardViewModel.IsLoading))
-        {
-            // 扫描中灯：Status=="refreshing"（或 IsLoading）置位；轮次终态（ok/no data/error）复位
             var scanning = _dashboard.IsLoading || _dashboard.Status == "refreshing";
             RunOnUIThread(() => IsScanning = scanning);
         }
     }
 
-    /// <summary>一轮今日 tokens 回写的统一处理：清上轮 Warn（无异常的轮次把它带回 Idle/Active；
-    /// 同轮新异常的事件晚于回写，会随后再置回）→ 喂速率跟踪器 → 重算三态 → 可见期重查。
-    /// internal 时间戳入参供测试/预览注入（真实轮次由 DashboardViewModel 回写驱动）。</summary>
+    /// <summary>轮次终态（成功 / 零数据 / 失败各恰好一次，且先于同轮异常事件）→ 统一喂样。</summary>
+    private void OnRefreshRoundCompleted(object? sender, EventArgs e)
+    {
+        if (_dashboard is null)
+        {
+            return;
+        }
+
+        var tokens = _dashboard.TodayTokens;
+        RunOnUIThread(() => HandleTodayTokensRound(tokens, DateTimeOffset.Now));
+    }
+
+    /// <summary>一轮刷新终态的统一处理（生产路径 = <see cref="DashboardViewModel.RefreshRoundCompleted"/>，
+    /// 每轮恰好一次，与今日总量是否变化无关）：清上轮 Warn（无异常的轮次把它带回 Idle/Active；
+    /// 同轮新异常的事件晚于轮次信号，会随后再置回）→ 喂速率跟踪器 → 重算状态 → 可见期重查。
+    /// 今日 tokens 与上一轮相同的轮次同样走到这里：差值 ≤0 → 无速率 → Idle，「正在工作」横幅随增量
+    /// 停止而在这一轮收起——这是 Active → Idle 的唯一出口。零数据 / 失败轮没有新总量，喂的是
+    /// dashboard 上一轮的值：同样按「本轮无增量」落 Idle，不让上一轮的 Active 取样在扫描失败期间
+    /// 挂成「正在工作」。
+    /// internal 时间戳入参供测试/预览注入（真实轮次由轮次信号驱动）。</summary>
     internal void HandleTodayTokensRound(long todayTokens, DateTimeOffset at)
     {
         _pendingWarn = null;
@@ -661,20 +729,19 @@ public partial class StatusPopoverViewModel : ViewModelBase, IDisposable
     /// 异常不再进 banner（D-015 的 Warn 态撤除）——日累计型异常全天下沉为常驻事实，曾把转瞬即逝的
     /// 速率信息整日挤掉（D-015 注释「下一轮无异常的刷新清回」对它不成立）；归位 KPI 花费格徽标后并存。
     /// 清除点不变：无异常的轮次喂入处（OnDashboardPropertyChanged）先清 _pendingWarn 再重算——
-    /// 同轮新异常（事件晚于 tokens 回写）会再置回。</summary>
+    /// 同轮新异常（事件晚于轮次信号）会再置回。</summary>
     private void RecomputeState()
     {
         if (_lastSample.TokensPerMinute is { } rate)
         {
             State = StatusPopoverState.Active;
             IsBannerVisible = true;
-            // 增量归属：自上次快照以来正增量最大的 Agent（增量口径，不受速率 45–90s 窗口约束——
-            // 弹层刚打开、快照间隔超窗时也指认得出「谁在长」）。无正增量可得（首轮 Apply 前 /
-            // 全体回落）时给通用标题。
-            var topAgent = _lastAgentDeltas.OrderByDescending(kv => kv.Value).FirstOrDefault().Key;
-            BannerTitle = string.IsNullOrEmpty(topAgent)
-                ? Translations.Instance.PopoverActiveBannerTitle
-                : string.Format(Translations.Instance.PopoverActiveBannerTitleFormat, topAgent);
+            // 增量归属由最近一次 Apply 定名（ResolveBannerAgent：不受速率 45–90s 窗口约束——弹层
+            // 刚打开、快照间隔超窗时也指认得出「谁在长」）。无正增量可得（首轮 Apply 前 / 全体
+            // 回落）时给通用标题。
+            BannerTitle = _lastBannerAgent is { } topAgent
+                ? string.Format(Translations.Instance.PopoverActiveBannerTitleFormat, topAgent)
+                : Translations.Instance.PopoverActiveBannerTitle;
             BannerSubtitle = string.Format(
                 Translations.Instance.PopoverActiveBannerSubtitleFormat,
                 TrayStatusText.FormatTokens((long)Math.Round(rate)) + "/min");

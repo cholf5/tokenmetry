@@ -19,6 +19,8 @@ using Tokenmetry.App.Views;
 using Tokenmetry.Core.Abstractions;
 using Tokenmetry.Core.Models;
 using Tokenmetry.Core.Services;
+using Tokenmetry.Infrastructure.Cache;
+using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Tokenmetry.App.Headless.Tests.Shell;
@@ -281,6 +283,27 @@ public class StatusPopoverTests
     }
 
     [AvaloniaFact]
+    public void Quiet_round_clears_active_banner_and_later_growth_reactivates()
+    {
+        // 两态机的生命周期：Active 只能由下一轮取样翻回 Idle。今日总量不变的一轮（没有 Agent 在
+        // 干活）差值 ≤0 → 无速率 → 横幅收起；再来增量照常点亮。
+        var vm = new StatusPopoverViewModel(new StubQueryService(), null, new DateRangeService());
+
+        vm.HandleTodayTokensRound(42381, T0);
+        vm.HandleTodayTokensRound(42381 + 3200, T0.AddSeconds(60));
+        Assert.Equal(StatusPopoverState.Active, vm.State);
+        Assert.True(vm.IsBannerVisible);
+
+        vm.HandleTodayTokensRound(42381 + 3200, T0.AddSeconds(120));
+        Assert.Equal(StatusPopoverState.Idle, vm.State);
+        Assert.False(vm.IsBannerVisible);
+
+        vm.HandleTodayTokensRound(42381 + 6400, T0.AddSeconds(180));
+        Assert.Equal(StatusPopoverState.Active, vm.State);
+        Assert.True(vm.IsBannerVisible);
+    }
+
+    [AvaloniaFact]
     public async Task Banner_attribution_survives_out_of_window_snapshot_after_reopen()
     {
         var stub = new StubQueryService
@@ -291,22 +314,9 @@ public class StatusPopoverTests
         };
         var vm = new StatusPopoverViewModel(stub, null, new DateRangeService());
         vm.HandleTodayTokensRound(42381, T0);
-        await vm.ReloadAsyncAt(T0);
+        await vm.ReloadAsyncAt(T0); // 关闭前最后一次可见快照 @ T0
 
-        stub.Agents =
-        [
-            Agent("Claude Code", 20624 + 3200, 4.12m),
-            Agent("Codex", 13582, 2.86m),
-            Agent("Cursor", 5261, 1.10m),
-            Agent("GitHub Copilot", 2914, 0.55m),
-        ];
-        vm.HandleTodayTokensRound(42381 + 3200, T0.AddSeconds(60));
-        await vm.ReloadAsyncAt(T0.AddSeconds(60));
-        Assert.Contains("Claude Code", vm.BannerTitle);
-
-        // 弹层久关后重开（OnShown 路径）：快照间隔 9 分钟超速率 45–90s 窗口。旧口径分 Agent
-        // 速率清空 → 横幅落通用标题（用户报的「有时有名字有时没有」）；增量口径归属不受窗口
-        // 约束，重开即指认「谁在长」。回归锁：本用例在旧实现下最后一条断言必挂（已验证）。
+        // 弹层关闭 9 分钟：轮次信号照常喂入（与可见性无关），Claude Code 持续在长，最后一轮有增量
         stub.Agents =
         [
             Agent("Claude Code", 20624 + 3200 + 1200, 4.12m),
@@ -314,10 +324,52 @@ public class StatusPopoverTests
             Agent("Cursor", 5261, 1.10m),
             Agent("GitHub Copilot", 2914, 0.55m),
         ];
+        vm.HandleTodayTokensRound(42381 + 3200, T0.AddMinutes(8));
+        vm.HandleTodayTokensRound(42381 + 3200 + 1200, T0.AddMinutes(9));
+
+        // 重开（OnShown 路径）：快照间隔 9 分钟超速率 45–90s 窗口。旧口径分 Agent 速率清空 →
+        // 横幅落通用标题（用户报的「有时有名字有时没有」）；增量口径归属不受窗口约束，重开即指认
+        // 「谁在长」。Active 来自最后一轮的真实取样，不是「上一轮取样挂账」——关闭期各轮若无增量，
+        // 重开即 Idle（见 Quiet_round_clears_active_banner_and_later_growth_reactivates）。
         await vm.ReloadAsyncAt(T0.AddMinutes(9));
 
-        Assert.True(vm.IsBannerVisible); // 上一轮速率取样仍挂帐，重开即显 Active banner
+        Assert.Equal(StatusPopoverState.Active, vm.State);
+        Assert.True(vm.IsBannerVisible);
         Assert.Contains("Claude Code", vm.BannerTitle);
+    }
+
+    [AvaloniaFact]
+    public async Task Banner_attribution_on_stale_snapshot_prefers_most_recently_active_grower()
+    {
+        // 用户现场同款：弹层关闭期间远端 Claude Code 干了大活后早已停下，本机 ZCode 此刻才刚开工。
+        // 重开首轮的快照对隔着整个关闭期，累计增量 Claude Code 压倒性大——按累计定名会把「正在
+        // 工作」钉在早已停下的 Claude Code 身上，要一轮之后才校正，而用户恰恰是重开那一刻在看。
+        var stub = new StubQueryService
+        {
+            Kpi = FixtureKpi(),
+            Daily = FixtureDaily(),
+            Agents = [Agent("Claude Code", 20624, 4.12m), Agent("ZCode", 1000, 0.01m)],
+        };
+        var vm = new StatusPopoverViewModel(stub, null, new DateRangeService());
+        vm.HandleTodayTokensRound(42381, T0);
+        await vm.ReloadAsyncAt(T0); // 关闭前最后一次可见快照 @ T0
+
+        var reopenedAt = T0.AddHours(2);
+        stub.Agents = [Agent("Claude Code", 20624 + 500_000_000, 4.12m), Agent("ZCode", 1000 + 300_000, 0.01m)];
+        stub.Sessions =
+        [
+            Session("Claude Code", reopenedAt.AddMinutes(-20)), // 早已停下
+            Session("ZCode", reopenedAt.AddSeconds(-10)),       // 此刻在长
+        ];
+        // 关闭期间轮次照常喂入；最后一轮只有 ZCode 的增量 → Active 取样
+        vm.HandleTodayTokensRound(42381 + 500_000_000, reopenedAt.AddSeconds(-60));
+        vm.HandleTodayTokensRound(42381 + 500_000_000 + 300_000, reopenedAt);
+        await vm.ReloadAsyncAt(reopenedAt);
+
+        Assert.Equal(StatusPopoverState.Active, vm.State);
+        Assert.True(vm.IsBannerVisible);
+        Assert.Contains("ZCode", vm.BannerTitle);
+        Assert.DoesNotContain("Claude Code", vm.BannerTitle);
     }
 
     // ── Q-011: 异常不进 banner——banner 只承载实时速率；日尺度异常归位今日花费 KPI 徽标 ──
@@ -764,6 +816,143 @@ public class StatusPopoverTests
             string.Join(", ", hexColors.Select(m => m.Value)));
     }
 
+    // ── 轮次信号接线（真实 DashboardViewModel 刷新线 + 临时 facts 库）：Active → Idle 的唯一出口 ──
+
+    [AvaloniaFact]
+    public async Task Refresh_round_with_unchanged_today_tokens_returns_active_banner_to_idle()
+    {
+        // 用户现场：Claude Code 停了快 20 分钟，弹层仍挂「Claude Code 正在工作」。根因 = 速率机搭
+        // TodayTokens 的 PropertyChanged——总量不变就不触发，最后一拍 Active 取样永久挂账。
+        // 回归锁走真实刷新线：今日总量与上一轮相同的轮次终态后必须回 Idle（旧实现下本用例必挂）。
+        await AssertNextRefreshRoundEndsActiveBannerAsync(
+            new StaticUsageDataSource([new DailyUsageSummary { Date = "2026-11-02", TotalTokens = 45_581 }]),
+            expectedStatus: "ok");
+    }
+
+    [AvaloniaFact]
+    public async Task No_data_refresh_round_returns_active_banner_to_idle()
+    {
+        // 零数据轮没有新总量（dashboard 仍是上一轮的值）：同样按「本轮无增量」收起横幅
+        await AssertNextRefreshRoundEndsActiveBannerAsync(new StaticUsageDataSource([]), expectedStatus: "no data");
+    }
+
+    [AvaloniaFact]
+    public async Task Failed_refresh_round_returns_active_banner_to_idle()
+    {
+        // 扫描持续失败期间不能让上一轮的「正在工作」挂死
+        await AssertNextRefreshRoundEndsActiveBannerAsync(new ThrowingUsageDataSource(), expectedStatus: "error");
+    }
+
+    /// <summary>真实刷新线跑「首轮 → 注入一拍 Active → 再跑一轮」，断言第二轮回 Idle 且 dashboard
+    /// 终态符合预期。首轮让 dashboard.TodayTokens 先落到位——旧实现靠它的值变化喂速率机，第二轮
+    /// 值不变就没有下一拍，Active 挂死。</summary>
+    private static async Task AssertNextRefreshRoundEndsActiveBannerAsync(IUsageDataSource source, string expectedStatus)
+    {
+        var dbPath = NewTempDbPath();
+        try
+        {
+            var dashboard = CreateRefreshLineDashboard(source, dbPath);
+            var vm = new StatusPopoverViewModel(new StubQueryService(), dashboard, new DateRangeService());
+
+            await dashboard.RefreshAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            // 注入一拍 Active（60s 前的基线 → 本轮 +3200）
+            vm.HandleTodayTokensRound(42_381, DateTimeOffset.Now.AddSeconds(-60));
+            vm.HandleTodayTokensRound(45_581, DateTimeOffset.Now);
+            Assert.Equal(StatusPopoverState.Active, vm.State);
+            Assert.True(vm.IsBannerVisible);
+
+            await dashboard.RefreshAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(expectedStatus, dashboard.Status);
+            Assert.Equal(StatusPopoverState.Idle, vm.State);
+            Assert.False(vm.IsBannerVisible);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Same_round_anomaly_survives_round_signal_and_keeps_rate_banner()
+    {
+        // 轮次信号先于同轮异常（DashboardViewModel 契约）在弹层侧的效果：轮次处清上一轮徽标，同轮
+        // 异常随后置回 → banner 与徽标并存。顺序反了徽标会被清掉。
+        var dbPath = NewTempDbPath();
+        try
+        {
+            // spike 夹具行（今日 10 / 历史 1、1 → 倍率 2.5）
+            var dashboard = CreateRefreshLineDashboard(
+                new StaticUsageDataSource(
+                [
+                    new DailyUsageSummary { Date = "2026-11-02", TotalTokens = 45_581, TotalCostUsd = 10m },
+                    new DailyUsageSummary { Date = "2026-11-01", TotalCostUsd = 1m },
+                    new DailyUsageSummary { Date = "2026-10-31", TotalCostUsd = 1m },
+                ]),
+                dbPath);
+            var vm = new StatusPopoverViewModel(new StubQueryService(), dashboard, new DateRangeService());
+
+            // 上一轮基线（60s 前）→ 本轮 +3200 → 速率成立
+            vm.HandleTodayTokensRound(42_381, DateTimeOffset.Now.AddSeconds(-60));
+            await dashboard.RefreshAsync();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(StatusPopoverState.Active, vm.State);
+            Assert.True(vm.IsBannerVisible);
+            Assert.True(vm.IsCostWarn);
+        }
+        finally
+        {
+            DeleteTempDb(dbPath);
+        }
+    }
+
+    /// <summary>真实刷新线的 dashboard 装配：mock 源（PersistsFacts=false → 轮内真实走 CacheService
+    /// 落库）+ 临时 facts 库，同 ManualRefreshTests。</summary>
+    private static DashboardViewModel CreateRefreshLineDashboard(IUsageDataSource source, string dbPath)
+    {
+        var today = new FixedTodayDateRangeService();
+        return new DashboardViewModel(
+            new DashboardService(today),
+            new CacheService(new SqliteUsageStore(dbPath)),
+            source,
+            new AnomalyDetector(),
+            today,
+            new AppSettings());
+    }
+
+    private static string NewTempDbPath() =>
+        Path.Combine(Path.GetTempPath(), $"tokenmetry-popover-round-{Guid.NewGuid():N}.db");
+
+    private static void DeleteTempDb(string dbPath)
+    {
+        // A-1（Windows）：清连接池再删临时库，POSIX 上无副作用
+        SqliteConnection.ClearAllPools();
+        if (File.Exists(dbPath))
+        {
+            File.Delete(dbPath);
+        }
+    }
+
+    private sealed class FixedTodayDateRangeService : DateRangeService
+    {
+        public override string Today() => "2026-11-02";
+    }
+
+    private sealed class StaticUsageDataSource(List<DailyUsageSummary> rows) : IUsageDataSource
+    {
+        public Task<List<DailyUsageSummary>> GetDailyUsageAsync(CancellationToken ct = default) => Task.FromResult(rows);
+    }
+
+    private sealed class ThrowingUsageDataSource : IUsageDataSource
+    {
+        public Task<List<DailyUsageSummary>> GetDailyUsageAsync(CancellationToken ct = default) =>
+            throw new InvalidOperationException("scan failed");
+    }
+
     // ── 速率跟踪器与分 Agent 差值（纯逻辑对账）──
 
     [Fact]
@@ -824,6 +1013,69 @@ public class StatusPopoverTests
         Assert.Equal(3200, deltas["Claude Code"]);   // 增量
         Assert.False(deltas.ContainsKey("Codex"));   // 回落 → 不产出
         Assert.Equal(4000, deltas["New Agent"]);     // 首次出现 → 现值全量计（上次缺席 = 今日零记录）
+    }
+
+    // ── 横幅归属定名（ResolveBannerAgent 纯逻辑对账）──
+
+    [Fact]
+    public void ResolveBannerAgent_fresh_pair_takes_largest_delta()
+    {
+        // 相邻两轮的配对：增量就是这一轮的长势，最近活动不参与定名
+        var deltas = new Dictionary<string, long> { ["Claude Code"] = 500_000_000, ["ZCode"] = 300_000 };
+        var lastActive = new Dictionary<string, DateTimeOffset>
+        {
+            ["Claude Code"] = T0,
+            ["ZCode"] = T0.AddMinutes(10),
+        };
+
+        Assert.Equal(
+            "Claude Code",
+            StatusPopoverViewModel.ResolveBannerAgent(deltas, previousSnapshotIsFresh: true, lastActive));
+    }
+
+    [Fact]
+    public void ResolveBannerAgent_stale_pair_prefers_most_recently_active_candidate()
+    {
+        // 快照对陈旧：增量是整个关闭期的累计，最大者早已停下 → 候选里最近活动的定名。
+        // 没进候选的 Agent（无正增量）活动再新也不认。
+        var deltas = new Dictionary<string, long>
+        {
+            ["Claude Code"] = 500_000_000,
+            ["Codex"] = 900_000,
+            ["ZCode"] = 300_000,
+        };
+        var lastActive = new Dictionary<string, DateTimeOffset>
+        {
+            ["Claude Code"] = T0,
+            ["Codex"] = T0.AddMinutes(5),
+            ["ZCode"] = T0.AddMinutes(10),
+            ["Cursor"] = T0.AddMinutes(20),
+        };
+
+        Assert.Equal(
+            "ZCode",
+            StatusPopoverViewModel.ResolveBannerAgent(deltas, previousSnapshotIsFresh: false, lastActive));
+    }
+
+    [Fact]
+    public void ResolveBannerAgent_stale_pair_keeps_largest_delta_when_it_has_no_session_data()
+    {
+        // 最大增量者没有会话数据（纯 facts 源）→ 无从证伪，维持原判
+        var deltas = new Dictionary<string, long> { ["Claude Code"] = 500_000_000, ["ZCode"] = 300_000 };
+        var lastActive = new Dictionary<string, DateTimeOffset> { ["ZCode"] = T0.AddMinutes(10) };
+
+        Assert.Equal(
+            "Claude Code",
+            StatusPopoverViewModel.ResolveBannerAgent(deltas, previousSnapshotIsFresh: false, lastActive));
+    }
+
+    [Fact]
+    public void ResolveBannerAgent_without_candidates_yields_null_for_generic_title()
+    {
+        Assert.Null(StatusPopoverViewModel.ResolveBannerAgent(
+            new Dictionary<string, long>(),
+            previousSnapshotIsFresh: true,
+            new Dictionary<string, DateTimeOffset>()));
     }
 
     private static SessionListRow Session(string agent, DateTimeOffset lastSeen) => new()
