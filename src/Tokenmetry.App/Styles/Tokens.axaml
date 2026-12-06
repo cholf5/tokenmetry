@@ -249,10 +249,15 @@
     <Color x:Key="AppTokenTypeInputColor">#4c8dff</Color>
     <Color x:Key="AppTokenTypeOutputColor">#a779ff</Color>
     <Color x:Key="AppTokenTypeCacheColor">#38d6a4</Color>
+    <!-- 缓存写（2026-12 计价器四桶改造）：语义色独立于「缓存相关=绿」的旧三分法——
+         缓存读仍是绿、缓存写用琥珀，四桶在账单行 / 构成条 / 配比图例里一一可辨。
+         与其余三个 Token 类型色同理不随画板与明暗翻转（语义编码恒定）。 -->
+    <Color x:Key="AppTokenTypeCacheWriteColor">#e2a23a</Color>
 
     <SolidColorBrush x:Key="AppTokenTypeInputBrush" Color="{StaticResource AppTokenTypeInputColor}"/>
     <SolidColorBrush x:Key="AppTokenTypeOutputBrush" Color="{StaticResource AppTokenTypeOutputColor}"/>
     <SolidColorBrush x:Key="AppTokenTypeCacheBrush" Color="{StaticResource AppTokenTypeCacheColor}"/>
+    <SolidColorBrush x:Key="AppTokenTypeCacheWriteBrush" Color="{StaticResource AppTokenTypeCacheWriteColor}"/>
 
     <!-- mini 进度条填充 ← 原型 .mini-fill linear-gradient(90deg,#3e7df0,#65b9ff)（90deg = 左→右，换算精确）。
          与系列色同理不随明暗翻转：饱和蓝渐变在明暗两种轨道上都可读。 -->

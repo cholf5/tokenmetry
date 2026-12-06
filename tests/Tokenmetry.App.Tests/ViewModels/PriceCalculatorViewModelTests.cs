@@ -2,6 +2,7 @@ namespace Tokenmetry.App.Tests.ViewModels;
 
 using System;
 using System.Linq;
+using Tokenmetry.App.Controls;
 using Tokenmetry.App.Localization;
 using Tokenmetry.App.Services;
 using Tokenmetry.App.ViewModels;
@@ -37,6 +38,7 @@ public class PriceCalculatorViewModelTests : IDisposable
                 InputPerMillion = InputPrice,
                 OutputPerMillion = OutputPrice,
                 CacheReadPerMillion = CacheReadPrice,
+                CacheWritePerMillion = 3.75m,
             },
             new ModelPriceEntry
             {
@@ -159,6 +161,153 @@ public class PriceCalculatorViewModelTests : IDisposable
         _vm.OutputTokensText = "5M";
         _vm.HasHint.Should().BeFalse();
         _vm.HasResult.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Cache_write_is_a_fourth_priced_bucket()
+    {
+        _vm.SelectedModel = _vm.ModelOptions.Single(o => o.Id == "model-a");
+        _vm.InputTokensText = "1M";
+        _vm.CacheHitRateText = "0";
+        _vm.CacheWriteTokensText = "1M";
+        _vm.OutputTokensText = "0";
+
+        // 缓存写缺省价 = 输入价 × 1.25（$3.75/M）：未命中 $3 + 缓存写 $3.75 = $6.75。
+        _vm.HasResult.Should().BeTrue();
+        _vm.TotalCostText.Should().Be(UsdCostFormatter.Format(6.75m));
+        _vm.CacheWriteCostText.Should().Be(UsdCostFormatter.Format(3.75m));
+        _vm.CacheWriteDetailText.Should().Contain(UsdCostFormatter.FormatPerMillion(3.75m));
+    }
+
+    [Fact]
+    public void Manual_cache_write_defaults_to_input_times_1_25()
+    {
+        _vm.ManualPrices = true;
+        _vm.ManualInputPriceText = "4";
+        _vm.ManualOutputPriceText = "10";
+        _vm.CacheWriteTokensText = "1M";
+
+        // 缓存写留空 → 4 × 1.25 = $5/M；1M 写入 = $5。缓存读留空同理但不参与用量。
+        _vm.HasResult.Should().BeTrue();
+        _vm.TotalCostText.Should().Be(UsdCostFormatter.Format(5m));
+    }
+
+    [Fact]
+    public void Ratio_mode_splits_total_and_prices_four_buckets()
+    {
+        _vm.SelectedModel = _vm.ModelOptions.Single(o => o.Id == "model-a");
+        _vm.IsRatioMode = true;
+        _vm.TotalTokensText = "1M";
+        _vm.RatioInputText = "20";
+        _vm.RatioCacheReadText = "65";
+        _vm.RatioCacheWriteText = "5";
+        _vm.RatioOutputText = "10";
+
+        // 20万 × $3 + 65万 × $0.3 + 5万 × $3.75 + 10万 × $15 = 0.6 + 0.195 + 0.1875 + 1.5 = $2.4825。
+        _vm.HasResult.Should().BeTrue();
+        _vm.IsRatioNormalized.Should().BeFalse();
+        _vm.TotalCostText.Should().Be(UsdCostFormatter.Format(2.4825m));
+        _vm.FreshInputDetailText.Should().Contain($"{200_000:N0}");
+        _vm.CacheReadDetailText.Should().Contain($"{650_000:N0}");
+        _vm.CacheWriteDetailText.Should().Contain($"{50_000:N0}");
+        _vm.OutputDetailText.Should().Contain($"{100_000:N0}");
+        _vm.ReceiptTokensText.Should().Be(string.Format(
+            Translations.Instance.PriceCalculatorTotalTokensFormat,
+            TrendChart.FormatCompactTokens(1_000_000)));
+    }
+
+    [Fact]
+    public void Ratio_mode_normalizes_weights_that_do_not_sum_to_100()
+    {
+        _vm.SelectedModel = _vm.ModelOptions.Single(o => o.Id == "model-a");
+        _vm.IsRatioMode = true;
+        _vm.TotalTokensText = "1M";
+        _vm.RatioInputText = "2";
+        _vm.RatioCacheReadText = "2";
+        _vm.RatioCacheWriteText = "2";
+        _vm.RatioOutputText = "2";
+
+        // 合计 8% → 按占比归一并明示；四桶各 25 万。
+        _vm.IsRatioNormalized.Should().BeTrue();
+        _vm.FreshInputDetailText.Should().Contain($"{250_000:N0}");
+        _vm.OutputDetailText.Should().Contain($"{250_000:N0}");
+    }
+
+    [Fact]
+    public void Fill_to_100_rescales_weights_and_keeps_sum()
+    {
+        _vm.IsRatioMode = true;
+        _vm.RatioInputText = "20";
+        _vm.RatioCacheReadText = "60";
+        _vm.RatioCacheWriteText = "10";
+        _vm.RatioOutputText = "10";
+
+        _vm.FillRatioTo100Command.Execute(null);
+
+        var sum = new[]
+            {
+                _vm.RatioInputText, _vm.RatioCacheReadText, _vm.RatioCacheWriteText, _vm.RatioOutputText,
+            }
+            .Select(value => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture))
+            .Sum();
+        sum.Should().Be(100m);
+    }
+
+    [Fact]
+    public void Switching_usage_mode_keeps_both_sets_of_values()
+    {
+        _vm.InputTokensText = "2M";
+        _vm.CacheHitRateText = "50";
+        _vm.CacheWriteTokensText = "100k";
+        _vm.OutputTokensText = "500k";
+        _vm.IsRatioMode = true;
+        _vm.TotalTokensText = "3M";
+        _vm.RatioInputText = "25";
+
+        _vm.IsDetailMode = true;
+
+        _vm.InputTokensText.Should().Be("2M");
+        _vm.CacheHitRateText.Should().Be("50");
+        _vm.CacheWriteTokensText.Should().Be("100k");
+        _vm.OutputTokensText.Should().Be("500k");
+        _vm.TotalTokensText.Should().Be("3M");
+        _vm.RatioInputText.Should().Be("25");
+    }
+
+    [Fact]
+    public void Mode_ratios_and_presets_survive_reopen()
+    {
+        var settings = new AppSettings();
+        var first = new PriceCalculatorViewModel(_catalog, settings);
+        try
+        {
+            first.IsRatioMode = true;
+            first.RatioInputText = "15";
+            first.RatioCacheReadText = "70";
+            first.RatioCacheWriteText = "5";
+            first.RatioOutputText = "10";
+            first.BeginSavePresetCommand.Execute(null);
+            first.PresetNameText = "reopen";
+            first.ConfirmSavePresetCommand.Execute(null);
+        }
+        finally
+        {
+            first.Detach();
+        }
+
+        var second = new PriceCalculatorViewModel(_catalog, settings);
+        try
+        {
+            second.UsageMode.Should().Be(PriceCalculatorUsageMode.Ratio);
+            second.RatioInputText.Should().Be("15");
+            second.RatioCacheReadText.Should().Be("70");
+            second.Presets.Should().Contain(preset => preset.Name == "reopen" && !preset.IsBuiltIn);
+            second.SelectedPreset!.Name.Should().Be("reopen");
+        }
+        finally
+        {
+            second.Detach();
+        }
     }
 
     [Fact]

@@ -154,6 +154,31 @@ public class AppSettings
     public double SharePosterMargin { get; set; } = SharePosterRequest.DefaultMargin;
 
     /// <summary>
+    /// 模型计价器的用量输入方式："detail"（分项填写，默认）/ "ratio"（总量 + 配比）。
+    /// 存字符串而非枚举：与 Theme/Language 同风格，未知值在解析处回落 detail。
+    /// 消费者 = PriceCalculatorViewModel（开窗读取、切换即写）。
+    /// </summary>
+    public string PriceCalculatorUsageMode { get; set; } = "detail";
+
+    /// <summary>
+    /// 计价器上次使用的配比（四个百分比权重）。null = 从未用过配比模式 → 首次打开回落
+    /// 内置「编程（长会话）」预设。只存配比偏好，不存 token 数。
+    /// </summary>
+    public PriceCalculatorRatioSetting? PriceCalculatorRatios { get; set; }
+
+    /// <summary>
+    /// 用户自定义配比预设（内置三组由代码提供，名称随语言走，不入库）。
+    /// 由计价器单点增删并即存；空清单 = 无自定义预设。
+    /// </summary>
+    public List<PriceCalculatorRatioPresetSetting> PriceCalculatorRatioPresets { get; set; } = new();
+
+    /// <summary>
+    /// 计价器上次选中的配比预设 id（内置 chat/code/doc 或自定义 <c>custom-*</c>）。
+    /// 空串 / 指向已删除预设 = 无选中项。
+    /// </summary>
+    public string PriceCalculatorLastPreset { get; set; } = string.Empty;
+
+    /// <summary>
     /// <b>旧</b>用户价格覆盖规则（I-003 字段形状）：I-035 起用户配置统一走
     /// <see cref="ModelDefinitions"/>，本字段只读不写（装载时转换为模型目录条目，见
     /// <see cref="ModelDefinitionOverride.FromLegacy"/>）。保留是为了不丢老 settings.json 里已配的价，

@@ -21,6 +21,7 @@ public class TokenAmountTextParserTests
     [InlineData("1.5e9", 1_500_000_000L)]
     [InlineData("12,345", 12_345L)]
     [InlineData("12，345", 12_345L)] // 全角逗号
+    [InlineData("1_000_000", 1_000_000L)] // 下划线分组
     [InlineData(" 20亿 ", 2_000_000_000L)]
     [InlineData("0", 0L)]
     public void TryParseTokens_accepts_calculator_style_input(string text, long expected)
@@ -71,6 +72,27 @@ public class TokenAmountTextParserTests
     public void TryParsePercent_rejects_invalid_input(string text)
     {
         TokenAmountTextParser.TryParsePercent(text, out _).Should().BeFalse(text);
+    }
+
+    [Theory]
+    [InlineData("20", 20.0)]
+    [InlineData("20%", 20.0)]
+    [InlineData("150", 150.0)] // 配比合计可以超 100（计算时按占比归一），不钳上限
+    [InlineData("1_2.5", 12.5)]
+    [InlineData("", 0.0)]
+    public void TryParseRatioPercent_keeps_raw_percent(string text, double expected)
+    {
+        TokenAmountTextParser.TryParseRatioPercent(text, out var percent).Should().BeTrue(text);
+        percent.Should().Be((decimal)expected);
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("-1")]
+    [InlineData("1.2.3")]
+    public void TryParseRatioPercent_rejects_invalid_input(string text)
+    {
+        TokenAmountTextParser.TryParseRatioPercent(text, out _).Should().BeFalse(text);
     }
 
     [Theory]

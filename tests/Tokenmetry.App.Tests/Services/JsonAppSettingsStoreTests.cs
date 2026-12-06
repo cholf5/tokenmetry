@@ -91,6 +91,47 @@ public class JsonAppSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsync_RoundTripsPriceCalculatorPreferences()
+    {
+        var store = new JsonAppSettingsStore(new AppPaths(_tempDirectory));
+        var settings = new AppSettings
+        {
+            PriceCalculatorUsageMode = "ratio",
+            PriceCalculatorRatios = new PriceCalculatorRatioSetting
+            {
+                FreshInputPercent = 20m,
+                CacheReadPercent = 65m,
+                CacheWritePercent = 5m,
+                OutputPercent = 10m,
+            },
+            PriceCalculatorLastPreset = "custom-1",
+            PriceCalculatorRatioPresets =
+            [
+                new PriceCalculatorRatioPresetSetting
+                {
+                    Id = "custom-1",
+                    Name = "mine",
+                    FreshInputPercent = 20m,
+                    CacheReadPercent = 65m,
+                    CacheWritePercent = 5m,
+                    OutputPercent = 10m,
+                },
+            ],
+        };
+
+        await store.SaveAsync(settings);
+        var loaded = await store.LoadAsync();
+
+        loaded.PriceCalculatorUsageMode.Should().Be("ratio");
+        loaded.PriceCalculatorRatios.Should().NotBeNull();
+        loaded.PriceCalculatorRatios!.CacheReadPercent.Should().Be(65m);
+        loaded.PriceCalculatorLastPreset.Should().Be("custom-1");
+        loaded.PriceCalculatorRatioPresets.Should().ContainSingle();
+        loaded.PriceCalculatorRatioPresets[0].Name.Should().Be("mine");
+        loaded.PriceCalculatorRatioPresets[0].OutputPercent.Should().Be(10m);
+    }
+
+    [Fact]
     public async Task LoadAsync_WhenFileCorrupt_SelfHealsToDefaultsAndKeepsEvidence()
     {
         // A-7：settings.json 损坏不再启动即崩——回落默认 + 坏文件改名 .bad-时间戳留证（不静默销毁）。

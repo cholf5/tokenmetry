@@ -9,43 +9,66 @@
         x:Class="Tokenmetry.App.Views.PriceCalculatorWindow"
         x:DataType="vm:PriceCalculatorViewModel"
         Title="{Binding PriceCalculatorTitle, Source={x:Static loc:Translations.Instance}}"
-        Width="560"
+        Width="640"
+        MaxHeight="900"
         SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         ShowInTaskbar="True">
 
-    <!-- I-CALC 模型计价器（独立工具窗口）：选模型 + 填用量 → 实时出费用。
+    <!-- I-CALC 模型计价器（独立工具窗口）：模型 → 单价 → 用量 → 账单 一条纵向流水线。
          与主窗口统计页零共享状态（无 FilterStateService），只读共享模型目录。
-         布局纪律（2026-11-08 重设计）：三列输入一律等宽三分栏、标签恒在字段上方
-         （旧版中列 96px 定宽使标签折行、文本框下沉）；单价从会折行的「·」连接句改为
-         三格单价条；费用明细是全窗唯一的卡片（账单即主角），行首语义圆点复用
-         AppTokenType*（与总览环形图同编码），全部金额 tnum 且共享同一条右缘。 -->
+         布局纪律（2026-12 四桶改造）：4 个单价 ↔ 4 个 token 桶 ↔ 4 行账单，颜色一一对应；
+         手动填价是单价卡的同位置变形（不再另起一块，消除布局跳动）；用量「分项 / 总量配比」
+         分段切换，两套数值互不覆盖；账单卡恒在（无结果走空状态，不再整卡消失）。
+         色值一律 DynamicResource 取令牌，语义色沿用 AppTokenType*（缓存写新增琥珀）。 -->
     <Window.Styles>
-        <!-- 窗体私有样式：色值一律 DynamicResource 取令牌，不得硬编码（设计令牌纪律） -->
         <Style Selector="TextBlock.stat-value">
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
             <Setter Property="TextElement.FontFeatures" Value="tnum"/>
         </Style>
         <Style Selector="TextBlock.stat-note">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+            <Setter Property="TextElement.FontFeatures" Value="tnum"/>
+        </Style>
+        <!-- 四列标签在德语等长词下必须折行而不是被星号列裁掉（窗口宽 640、列宽约 140）。 -->
+        <Style Selector="TextBlock.table-th">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="15"/>
+        </Style>
+        <Style Selector="TextBlock.field-error">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentRedBrush}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBox.error">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentRedBrush}"/>
         </Style>
         <Style Selector="TextBlock.receipt-detail">
             <Setter Property="FontSize" Value="11"/>
             <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
-            <Setter Property="Margin" Value="0,0,12,0"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
             <Setter Property="TextElement.FontFeatures" Value="tnum"/>
         </Style>
         <Style Selector="TextBlock.receipt-cost">
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="TextElement.FontFeatures" Value="tnum"/>
+        </Style>
+        <Style Selector="TextBlock.receipt-share">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="TextElement.FontFeatures" Value="tnum"/>
         </Style>
         <Style Selector="TextBlock.receipt-total-value">
-            <Setter Property="FontSize" Value="22"/>
+            <Setter Property="FontSize" Value="23"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="LetterSpacing" Value="-0.4"/>
             <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
@@ -56,187 +79,559 @@
             <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
             <Setter Property="TextElement.FontFeatures" Value="tnum"/>
         </Style>
+        <!-- 分段选项（与分享海报对话框同款 chip 视觉）：2 个互斥短选项比 ComboBox 少一层弹层。 -->
+        <Style Selector="RadioButton.seg-chip">
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppLineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="7"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.seg-chip:checked">
+            <Setter Property="Background" Value="{DynamicResource AppChipBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppChipTextBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}"/>
+        </Style>
+        <Style Selector="RadioButton.seg-chip:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppChipTextBrush}"/>
+        </Style>
     </Window.Styles>
 
-    <StackPanel Margin="20" Spacing="12">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="20" Spacing="14">
 
-        <!-- ── 模型选择 ── -->
-        <StackPanel Spacing="6">
-            <TextBlock Classes="setting-label"
-                       Text="{Binding PriceCalculatorModelLabel, Source={x:Static loc:Translations.Instance}}"/>
-            <AutoCompleteBox Name="ModelPicker"
-                             ItemsSource="{Binding FilteredModelOptions}"
-                             SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
-                             Text="{Binding SearchText, Mode=TwoWay}"
-                             FilterMode="None"
-                             MinimumPrefixLength="0"
-                             MaxDropDownHeight="320"
-                             PlaceholderText="{Binding PriceCalculatorModelWatermark, Source={x:Static loc:Translations.Instance}}">
-                <AutoCompleteBox.ItemTemplate>
-                    <DataTemplate DataType="vm:PriceCalculatorModelOption">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,2">
-                            <!-- 厂商头像槽：官方 logo / 字母 / 色块 / 上传图四层，与统计页 model-chip 同机制 -->
-                            <Border Grid.Column="0" Classes="model-chip" VerticalAlignment="Center"
-                                    c:ModelChip.Avatar="{Binding Avatar}">
-                                <Panel>
-                                    <TextBlock Text="{Binding Avatar.GlyphText}"/>
-                                    <Image Classes="model-logo"/>
-                                    <Image Classes="model-avatar"
-                                           Source="{Binding Avatar.ImageDataUri, Converter={x:Static c:DataUriImageConverter.Instance}}"/>
-                                    <PathIcon Classes="app-icon model-fallback"
-                                              Data="{StaticResource AppIconCircleHelp}"/>
-                                </Panel>
-                            </Border>
-                            <TextBlock Grid.Column="1" Text="{Binding DisplayLabel}"
-                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Grid.Column="2" Text="{Binding Vendor}"
-                                       VerticalAlignment="Center"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"/>
+            <!-- ── 模型选择 ── -->
+            <StackPanel Spacing="6">
+                <TextBlock Classes="setting-label"
+                           Text="{Binding PriceCalculatorModelLabel, Source={x:Static loc:Translations.Instance}}"/>
+                <AutoCompleteBox Name="ModelPicker"
+                                 ItemsSource="{Binding FilteredModelOptions}"
+                                 SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
+                                 Text="{Binding SearchText, Mode=TwoWay}"
+                                 FilterMode="None"
+                                 MinimumPrefixLength="0"
+                                 MaxDropDownHeight="320"
+                                 PlaceholderText="{Binding PriceCalculatorModelWatermark, Source={x:Static loc:Translations.Instance}}">
+                    <AutoCompleteBox.ItemTemplate>
+                        <DataTemplate DataType="vm:PriceCalculatorModelOption">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,2">
+                                <!-- 厂商头像槽：官方 logo / 字母 / 色块 / 上传图四层，与统计页 model-chip 同机制 -->
+                                <Border Grid.Column="0" Classes="model-chip" VerticalAlignment="Center"
+                                        c:ModelChip.Avatar="{Binding Avatar}">
+                                    <Panel>
+                                        <TextBlock Text="{Binding Avatar.GlyphText}"/>
+                                        <Image Classes="model-logo"/>
+                                        <Image Classes="model-avatar"
+                                               Source="{Binding Avatar.ImageDataUri, Converter={x:Static c:DataUriImageConverter.Instance}}"/>
+                                        <PathIcon Classes="app-icon model-fallback"
+                                                  Data="{StaticResource AppIconCircleHelp}"/>
+                                    </Panel>
+                                </Border>
+                                <TextBlock Grid.Column="1" Text="{Binding DisplayLabel}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Vendor}"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource AppMutedTextBrush}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </AutoCompleteBox.ItemTemplate>
+                </AutoCompleteBox>
+            </StackPanel>
+
+            <!-- ── 单价卡：自动读目录 ↔ 手动填价，同一张卡片的同位置变形 ── -->
+            <Border x:Name="PriceCard"
+                    Background="{DynamicResource AppPanelAltBrush}"
+                    CornerRadius="8"
+                    Padding="14,12">
+                <StackPanel Spacing="10">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="panel-title"
+                                   Text="{Binding PriceCalculatorUnitPriceTitle, Source={x:Static loc:Translations.Instance}}"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock Classes="stat-note" VerticalAlignment="Center"
+                                       Text="{Binding PriceCalculatorPerMillionNote, Source={x:Static loc:Translations.Instance}}"/>
+                            <CheckBox Content="{Binding PriceCalculatorManualPrices, Source={x:Static loc:Translations.Instance}}"
+                                      IsChecked="{Binding ManualPrices, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 自动态：四格只读单价 -->
+                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12" IsVisible="{Binding !ManualPrices}">
+                        <StackPanel Grid.Column="0" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorManualInput, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Classes="stat-value" Text="{Binding InputPriceText}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeCacheBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorManualCacheRead, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Classes="stat-value" Text="{Binding CacheReadPriceText}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorCacheWritePrice, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Classes="stat-value" Text="{Binding CacheWritePriceText}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="3">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorManualOutput, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Classes="stat-value" Text="{Binding OutputPriceText}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 手动态：四格输入；输入/输出必填，缓存读/写留空各按 0.1× / 1.25× 回落 -->
+                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10" IsVisible="{Binding ManualPrices}">
+                        <StackPanel Grid.Column="0" Spacing="4">
+                            <TextBlock Classes="table-th"
+                                       Text="{Binding PriceCalculatorManualInput, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBox Text="{Binding ManualInputPriceText, Mode=TwoWay}"
+                                     Classes.error="{Binding ManualInputPriceInvalid}"
+                                     PlaceholderText="{Binding PriceCalculatorManualRequired, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="stat-note"
+                                       Text="{Binding PriceCalculatorManualRequired, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding ManualInputPriceInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="4">
+                            <TextBlock Classes="table-th"
+                                       Text="{Binding PriceCalculatorManualCacheRead, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBox Text="{Binding ManualCacheReadPriceText, Mode=TwoWay}"
+                                     Classes.error="{Binding ManualCacheReadPriceInvalid}"/>
+                            <TextBlock Classes="stat-note" TextWrapping="Wrap"
+                                       Text="{Binding PriceCalculatorManualOptional, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding ManualCacheReadPriceInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="4">
+                            <TextBlock Classes="table-th"
+                                       Text="{Binding PriceCalculatorCacheWritePrice, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBox Text="{Binding ManualCacheWritePriceText, Mode=TwoWay}"
+                                     Classes.error="{Binding ManualCacheWritePriceInvalid}"/>
+                            <TextBlock Classes="stat-note" TextWrapping="Wrap"
+                                       Text="{Binding PriceCalculatorManualCacheWriteOptional, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding ManualCacheWritePriceInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="4">
+                            <TextBlock Classes="table-th"
+                                       Text="{Binding PriceCalculatorManualOutput, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBox Text="{Binding ManualOutputPriceText, Mode=TwoWay}"
+                                     Classes.error="{Binding ManualOutputPriceInvalid}"
+                                     PlaceholderText="{Binding PriceCalculatorManualRequired, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="stat-note"
+                                       Text="{Binding PriceCalculatorManualRequired, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding ManualOutputPriceInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- ── 用量卡：分项填写 / 总量 + 配比 ── -->
+            <Border x:Name="UsageCard" Classes="panel" Padding="14">
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="panel-title" VerticalAlignment="Center"
+                                   Text="{Binding PriceCalculatorUsageTitle, Source={x:Static loc:Translations.Instance}}"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                            <RadioButton Classes="seg-chip" GroupName="calc-usage-mode"
+                                         Content="{Binding PriceCalculatorModeDetail, Source={x:Static loc:Translations.Instance}}"
+                                         IsChecked="{Binding IsDetailMode, Mode=TwoWay}"/>
+                            <RadioButton Classes="seg-chip" GroupName="calc-usage-mode"
+                                         Content="{Binding PriceCalculatorModeRatio, Source={x:Static loc:Translations.Instance}}"
+                                         IsChecked="{Binding IsRatioMode, Mode=TwoWay}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 分项：输入总量 / 命中率 / 缓存写 / 输出 -->
+                    <Grid x:Name="DetailPanel" ColumnDefinitions="*,*,*,*" ColumnSpacing="12"
+                          IsVisible="{Binding IsDetailMode}">
+                        <StackPanel Grid.Column="0" Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorInputTokens, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBox Text="{Binding InputTokensText, Mode=TwoWay}"
+                                     Classes.error="{Binding InputTokensInvalid}"
+                                     PlaceholderText="{Binding PriceCalculatorInputWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="stat-note" TextWrapping="Wrap"
+                                       Text="{Binding PriceCalculatorInputIncludesHint, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding InputTokensInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="5">
+                            <TextBlock Classes="table-th"
+                                       Text="{Binding PriceCalculatorCacheHitRate, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBox Text="{Binding CacheHitRateText, Mode=TwoWay}"
+                                     Classes.error="{Binding CacheHitRateInvalid}"
+                                     PlaceholderText="{Binding PriceCalculatorRateWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="stat-note" TextWrapping="Wrap" Text="{Binding HitSplitText}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding CacheHitRateInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorCacheWriteTokens, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBox Text="{Binding CacheWriteTokensText, Mode=TwoWay}"
+                                     Classes.error="{Binding CacheWriteTokensInvalid}"
+                                     PlaceholderText="{Binding PriceCalculatorInputWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="stat-note" TextWrapping="Wrap"
+                                       Text="{Binding PriceCalculatorFirstRequestHint, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding CacheWriteTokensInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" Spacing="5">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                                <TextBlock Classes="table-th"
+                                           Text="{Binding PriceCalculatorOutputTokens, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBox Text="{Binding OutputTokensText, Mode=TwoWay}"
+                                     Classes.error="{Binding OutputTokensInvalid}"
+                                     PlaceholderText="{Binding PriceCalculatorOutputWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="stat-note" TextWrapping="Wrap"
+                                       Text="{Binding PriceCalculatorOutputGeneratedHint, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Classes="field-error" IsVisible="{Binding OutputTokensInvalid}"
+                                       Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 配比：总量 + 四个百分比权重（按占比归一） -->
+                    <StackPanel x:Name="RatioPanel" Spacing="12" IsVisible="{Binding IsRatioMode}">
+                        <Grid ColumnDefinitions="1.4*,1*" ColumnSpacing="12">
+                            <StackPanel Grid.Column="0" Spacing="5">
+                                <TextBlock Classes="setting-label"
+                                           Text="{Binding PriceCalculatorRatioTotal, Source={x:Static loc:Translations.Instance}}"/>
+                                <TextBox Text="{Binding TotalTokensText, Mode=TwoWay}"
+                                         Classes.error="{Binding TotalTokensInvalid}"
+                                         PlaceholderText="{Binding PriceCalculatorInputWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
+                                            Content="1M"
+                                            Command="{Binding ApplyTotalChipCommand}"
+                                            CommandParameter="1000000"/>
+                                    <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
+                                            Content="10M"
+                                            Command="{Binding ApplyTotalChipCommand}"
+                                            CommandParameter="10000000"/>
+                                    <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
+                                            Content="100M"
+                                            Command="{Binding ApplyTotalChipCommand}"
+                                            CommandParameter="100000000"/>
+                                </StackPanel>
+                                <TextBlock Classes="field-error" IsVisible="{Binding TotalTokensInvalid}"
+                                           Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="5">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="setting-label"
+                                               Text="{Binding PriceCalculatorRatioPreset, Source={x:Static loc:Translations.Instance}}"/>
+                                    <Button Grid.Column="1" Classes="link-btn"
+                                            Content="{Binding PriceCalculatorSavePreset, Source={x:Static loc:Translations.Instance}}"
+                                            Command="{Binding BeginSavePresetCommand}"/>
+                                </Grid>
+                                <ComboBox x:Name="PresetPicker"
+                                          HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding Presets}"
+                                          SelectedItem="{Binding SelectedPreset, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate DataType="vm:PriceCalculatorPresetOption">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                <TextBlock Classes="stat-note"
+                                                           VerticalAlignment="Center"
+                                                           IsVisible="{Binding !IsBuiltIn}"
+                                                           Text="{Binding PriceCalculatorPresetCustomTag, Source={x:Static loc:Translations.Instance}}"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="link-btn"
+                                            Content="{Binding PriceCalculatorDeletePreset, Source={x:Static loc:Translations.Instance}}"
+                                            Command="{Binding DeletePresetCommand}"
+                                            IsVisible="{Binding CanDeletePreset}"/>
+                                    <TextBlock Classes="stat-note" VerticalAlignment="Center"
+                                               Text="{Binding PresetStatusText}"
+                                               IsVisible="{Binding HasPresetStatus}"/>
+                                </StackPanel>
+                            </StackPanel>
                         </Grid>
-                    </DataTemplate>
-                </AutoCompleteBox.ItemTemplate>
-            </AutoCompleteBox>
+
+                        <!-- 行内命名保存（Enter 保存 / Esc 取消由默认按钮语义与 KeyDown 处理） -->
+                        <StackPanel x:Name="SavePresetRow" Orientation="Horizontal" Spacing="8"
+                                    IsVisible="{Binding IsSavePresetOpen}">
+                            <TextBox Name="PresetNameBox" Width="240" MaxLength="40"
+                                     Text="{Binding PresetNameText, Mode=TwoWay}"
+                                     PlaceholderText="{Binding PriceCalculatorPresetNameWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                            <Button Classes="app-btn primary"
+                                    Content="{Binding PriceCalculatorSave, Source={x:Static loc:Translations.Instance}}"
+                                    Command="{Binding ConfirmSavePresetCommand}"/>
+                            <Button Classes="link-btn"
+                                    Content="{Binding PriceCalculatorCancel, Source={x:Static loc:Translations.Instance}}"
+                                    Command="{Binding CancelSavePresetCommand}"/>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="12">
+                            <StackPanel Grid.Column="0" Spacing="5">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                    <TextBlock Classes="table-th"
+                                               Text="{Binding PriceCalculatorFreshInput, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="table-th" Text="%" Margin="-4,0,0,0"/>
+                                </StackPanel>
+                                <TextBox Text="{Binding RatioInputText, Mode=TwoWay}"
+                                         Classes.error="{Binding RatioInputInvalid}"/>
+                                <TextBlock Classes="stat-note" Text="{Binding RatioInputTokensText}"/>
+                                <TextBlock Classes="field-error" IsVisible="{Binding RatioInputInvalid}"
+                                           Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="5">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeCacheBrush}"/>
+                                    <TextBlock Classes="table-th"
+                                               Text="{Binding PriceCalculatorCacheRead, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="table-th" Text="%" Margin="-4,0,0,0"/>
+                                </StackPanel>
+                                <TextBox Text="{Binding RatioCacheReadText, Mode=TwoWay}"
+                                         Classes.error="{Binding RatioCacheReadInvalid}"/>
+                                <TextBlock Classes="stat-note" Text="{Binding RatioCacheReadTokensText}"/>
+                                <TextBlock Classes="field-error" IsVisible="{Binding RatioCacheReadInvalid}"
+                                           Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="5">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                    <TextBlock Classes="table-th"
+                                               Text="{Binding PriceCalculatorCacheWrite, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="table-th" Text="%" Margin="-4,0,0,0"/>
+                                </StackPanel>
+                                <TextBox Text="{Binding RatioCacheWriteText, Mode=TwoWay}"
+                                         Classes.error="{Binding RatioCacheWriteInvalid}"/>
+                                <TextBlock Classes="stat-note" Text="{Binding RatioCacheWriteTokensText}"/>
+                                <TextBlock Classes="field-error" IsVisible="{Binding RatioCacheWriteInvalid}"
+                                           Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Spacing="5">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                                    <TextBlock Classes="table-th"
+                                               Text="{Binding PriceCalculatorOutput, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="table-th" Text="%" Margin="-4,0,0,0"/>
+                                </StackPanel>
+                                <TextBox Text="{Binding RatioOutputText, Mode=TwoWay}"
+                                         Classes.error="{Binding RatioOutputInvalid}"/>
+                                <TextBlock Classes="stat-note" Text="{Binding RatioOutputTokensText}"/>
+                                <TextBlock Classes="field-error" IsVisible="{Binding RatioOutputInvalid}"
+                                           Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 配比堆叠条 + 图例 + 合计（≠100% 时明示按占比归一，一键补足不改写用户输入） -->
+                        <StackPanel Spacing="7">
+                            <Border Height="7" CornerRadius="99" ClipToBounds="True"
+                                    Background="{DynamicResource AppMiniTrackBrush}">
+                                <Grid c:ProportionalColumns.Shares="{Binding RatioShares}">
+                                    <Border Grid.Column="0" Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                    <Border Grid.Column="1" Background="{DynamicResource AppTokenTypeCacheBrush}"/>
+                                    <Border Grid.Column="2" Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                    <Border Grid.Column="3" Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                                </Grid>
+                            </Border>
+                            <WrapPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,14,0">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                    <TextBlock Classes="stat-note"
+                                               Text="{Binding PriceCalculatorFreshInput, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="stat-note" Text="{Binding RatioInputTokensText}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,14,0">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeCacheBrush}"/>
+                                    <TextBlock Classes="stat-note"
+                                               Text="{Binding PriceCalculatorCacheRead, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="stat-note" Text="{Binding RatioCacheReadTokensText}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,14,0">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                    <TextBlock Classes="stat-note"
+                                               Text="{Binding PriceCalculatorCacheWrite, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="stat-note" Text="{Binding RatioCacheWriteTokensText}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Border Classes="series-dot" VerticalAlignment="Center"
+                                            Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                                    <TextBlock Classes="stat-note"
+                                               Text="{Binding PriceCalculatorOutput, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="stat-note" Text="{Binding RatioOutputTokensText}"/>
+                                </StackPanel>
+                            </WrapPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Classes="stat-note"
+                                               Text="{Binding PriceCalculatorRatioSum, Source={x:Static loc:Translations.Instance}}"/>
+                                    <TextBlock Classes="stat-note" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource AppTextBrush}"
+                                               Text="{Binding RatioSumText}"/>
+                                    <TextBlock Classes="stat-note"
+                                               IsVisible="{Binding IsRatioNormalized}"
+                                               Text="{Binding PriceCalculatorRatioNormalizeNote, Source={x:Static loc:Translations.Instance}}"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Classes="link-btn"
+                                        IsVisible="{Binding CanFillRatio}"
+                                        Content="{Binding PriceCalculatorFillTo100, Source={x:Static loc:Translations.Instance}}"
+                                        Command="{Binding FillRatioTo100Command}"/>
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ── 账单卡（恒在；无结果走空状态）── -->
+            <Border x:Name="CostReceipt" Classes="panel" Padding="16">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                        <TextBlock Classes="panel-title"
+                                   Text="{Binding PriceCalculatorBreakdownTitle, Source={x:Static loc:Translations.Instance}}"/>
+                        <TextBlock Grid.Column="1" Classes="stat-note" VerticalAlignment="Center"
+                                   IsVisible="{Binding HasResult}"
+                                   Text="{Binding ReceiptTokensText}"/>
+                    </Grid>
+
+                    <StackPanel IsVisible="{Binding HasResult}">
+                        <!-- 成本构成条：四段 = 四个桶的成本占比 -->
+                        <Border Height="7" CornerRadius="99" ClipToBounds="True"
+                                Background="{DynamicResource AppMiniTrackBrush}" Margin="0,0,0,4">
+                            <Grid c:ProportionalColumns.Shares="{Binding CostShares}">
+                                <Border Grid.Column="0" Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                <Border Grid.Column="1" Background="{DynamicResource AppTokenTypeCacheBrush}"/>
+                                <Border Grid.Column="2" Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                <Border Grid.Column="3" Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- 账单行：dot + 名称 / tokens × 单价 / 成本 / 成本占比 -->
+                        <Grid ColumnDefinitions="Auto,*,Auto,46" Margin="0,6">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeInputBrush}"/>
+                                <TextBlock FontSize="12"
+                                           Text="{Binding PriceCalculatorFreshInput, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding FreshInputDetailText}"/>
+                            <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding FreshInputCostText}"/>
+                            <TextBlock Grid.Column="3" Classes="receipt-share" Text="{Binding FreshInputShareText}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*,Auto,46" Margin="0,6">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeCacheBrush}"/>
+                                <TextBlock FontSize="12"
+                                           Text="{Binding PriceCalculatorCacheRead, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding CacheReadDetailText}"/>
+                            <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding CacheReadCostText}"/>
+                            <TextBlock Grid.Column="3" Classes="receipt-share" Text="{Binding CacheReadShareText}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*,Auto,46" Margin="0,6">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeCacheWriteBrush}"/>
+                                <TextBlock FontSize="12"
+                                           Text="{Binding PriceCalculatorCacheWrite, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding CacheWriteDetailText}"/>
+                            <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding CacheWriteCostText}"/>
+                            <TextBlock Grid.Column="3" Classes="receipt-share" Text="{Binding CacheWriteShareText}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="Auto,*,Auto,46" Margin="0,6">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <Border Classes="series-dot" VerticalAlignment="Center"
+                                        Background="{DynamicResource AppTokenTypeOutputBrush}"/>
+                                <TextBlock FontSize="12"
+                                           Text="{Binding PriceCalculatorOutput, Source={x:Static loc:Translations.Instance}}"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding OutputDetailText}"/>
+                            <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding OutputCostText}"/>
+                            <TextBlock Grid.Column="3" Classes="receipt-share" Text="{Binding OutputShareText}"/>
+                        </Grid>
+
+                        <Separator Margin="0,10"/>
+
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Grid.Column="0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
+                                       Text="{Binding PriceCalculatorTotal, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Grid.Column="1" Classes="receipt-total-value" Text="{Binding TotalCostText}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                            <TextBlock Grid.Column="0" Classes="receipt-blended"
+                                       Text="{Binding PriceCalculatorBlended, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBlock Grid.Column="1" Classes="receipt-blended" Text="{Binding BlendedCostText}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                            <Button Grid.Column="1" Classes="link-btn"
+                                    Content="{Binding CopyActionText}"
+                                    Click="CopyEstimate_Click"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- 空状态：不再让整卡消失（此前无价/解析失败时用户以为功能坏了） -->
+                    <StackPanel IsVisible="{Binding !HasResult}" Spacing="4" Margin="0,8">
+                        <TextBlock Classes="panel-title"
+                                   Text="{Binding PriceCalculatorEmptyTitle, Source={x:Static loc:Translations.Instance}}"/>
+                        <TextBlock Classes="stat-note" TextWrapping="Wrap"
+                                   Text="{Binding PriceCalculatorEmptyHint, Source={x:Static loc:Translations.Instance}}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock IsVisible="{Binding HasHint}"
+                       Text="{Binding HintText}"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource AppMutedTextBrush}"/>
         </StackPanel>
-
-        <!-- ── 单价条（选中模型的目录价；手动模式下由下方手动区接管）── -->
-        <Border Background="{DynamicResource AppPanelAltBrush}"
-                CornerRadius="8"
-                Padding="12,9"
-                IsVisible="{Binding HasUnitPrices}">
-            <Grid ColumnDefinitions="*,*,*,Auto">
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock Classes="table-th"
-                               Text="{Binding PriceCalculatorManualInput, Source={x:Static loc:Translations.Instance}}"/>
-                    <TextBlock Classes="stat-value" Text="{Binding InputPriceText}"/>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock Classes="table-th"
-                               Text="{Binding PriceCalculatorManualCacheRead, Source={x:Static loc:Translations.Instance}}"/>
-                    <TextBlock Classes="stat-value" Text="{Binding CacheReadPriceText}"/>
-                </StackPanel>
-                <StackPanel Grid.Column="2" Spacing="2">
-                    <TextBlock Classes="table-th"
-                               Text="{Binding PriceCalculatorManualOutput, Source={x:Static loc:Translations.Instance}}"/>
-                    <TextBlock Classes="stat-value" Text="{Binding OutputPriceText}"/>
-                </StackPanel>
-                <TextBlock Grid.Column="3" Classes="stat-note" Margin="12,0,0,0" VerticalAlignment="Center"
-                           Text="{Binding PriceCalculatorPerMillionNote, Source={x:Static loc:Translations.Instance}}"/>
-            </Grid>
-        </Border>
-
-        <!-- ── 手动填价（快照里没有的模型兜底）：与用量输入同款三分栏，标签恒在字段上方 ── -->
-        <CheckBox Content="{Binding PriceCalculatorManualPrices, Source={x:Static loc:Translations.Instance}}"
-                  IsChecked="{Binding ManualPrices, Mode=TwoWay}"/>
-        <Border Background="{DynamicResource AppPanelAltBrush}"
-                CornerRadius="8"
-                Padding="12"
-                IsVisible="{Binding ManualPrices}">
-            <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-                    <StackPanel Grid.Column="0" Spacing="6">
-                        <TextBlock Classes="setting-label"
-                                   Text="{Binding PriceCalculatorManualInput, Source={x:Static loc:Translations.Instance}}"/>
-                        <TextBox PlaceholderText="{Binding PriceCalculatorManualRequired, Source={x:Static loc:Translations.Instance}}"
-                                 Text="{Binding ManualInputPriceText, Mode=TwoWay}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="6">
-                        <TextBlock Classes="setting-label"
-                                   Text="{Binding PriceCalculatorManualCacheRead, Source={x:Static loc:Translations.Instance}}"/>
-                        <TextBox Text="{Binding ManualCacheReadPriceText, Mode=TwoWay}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="6">
-                        <TextBlock Classes="setting-label"
-                                   Text="{Binding PriceCalculatorManualOutput, Source={x:Static loc:Translations.Instance}}"/>
-                        <TextBox PlaceholderText="{Binding PriceCalculatorManualRequired, Source={x:Static loc:Translations.Instance}}"
-                                 Text="{Binding ManualOutputPriceText, Mode=TwoWay}"/>
-                    </StackPanel>
-                </Grid>
-                <!-- 缓存读可空的规则说明放提示行（旧版塞在选填框水印里，三分栏下必然截断） -->
-                <TextBlock Classes="setting-hint"
-                           Text="{Binding PriceCalculatorManualOptional, Source={x:Static loc:Translations.Instance}}"/>
-            </StackPanel>
-        </Border>
-
-        <!-- ── 用量输入：等宽三分栏（旧版中列 96px 定宽迫使标签折行、文本框错位）── -->
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-            <StackPanel Grid.Column="0" Spacing="6">
-                <TextBlock Classes="setting-label"
-                           Text="{Binding PriceCalculatorInputTokens, Source={x:Static loc:Translations.Instance}}"/>
-                <TextBox PlaceholderText="{Binding PriceCalculatorInputWatermark, Source={x:Static loc:Translations.Instance}}"
-                         Text="{Binding InputTokensText, Mode=TwoWay}"/>
-            </StackPanel>
-            <StackPanel Grid.Column="1" Spacing="6">
-                <TextBlock Classes="setting-label"
-                           Text="{Binding PriceCalculatorCacheHitRate, Source={x:Static loc:Translations.Instance}}"/>
-                <TextBox PlaceholderText="{Binding PriceCalculatorRateWatermark, Source={x:Static loc:Translations.Instance}}"
-                         Text="{Binding CacheHitRateText, Mode=TwoWay}"/>
-            </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="6">
-                <TextBlock Classes="setting-label"
-                           Text="{Binding PriceCalculatorOutputTokens, Source={x:Static loc:Translations.Instance}}"/>
-                <TextBox PlaceholderText="{Binding PriceCalculatorOutputWatermark, Source={x:Static loc:Translations.Instance}}"
-                         Text="{Binding OutputTokensText, Mode=TwoWay}"/>
-            </StackPanel>
-        </Grid>
-
-        <!-- ── 费用明细（实时重算；全窗唯一卡片 = 账单即主角）── -->
-        <Border Classes="panel" Padding="16" IsVisible="{Binding HasResult}">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
-                <TextBlock Grid.Row="0" Classes="panel-title" Margin="0,0,0,8"
-                           Text="{Binding PriceCalculatorBreakdownTitle, Source={x:Static loc:Translations.Instance}}"/>
-
-                <!-- 行首语义圆点 = AppTokenType*（与总览 Token 构成环形图同编码：缓存读=绿/未命中=蓝/输出=紫） -->
-                <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" Margin="0,5">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                        <Border Classes="series-dot" VerticalAlignment="Center"
-                                Background="{DynamicResource AppTokenTypeCacheBrush}"/>
-                        <TextBlock FontSize="12"
-                                   Text="{Binding PriceCalculatorCacheRead, Source={x:Static loc:Translations.Instance}}"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding CacheReadDetailText}"/>
-                    <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding CacheReadCostText}"/>
-                </Grid>
-                <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" Margin="0,5">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                        <Border Classes="series-dot" VerticalAlignment="Center"
-                                Background="{DynamicResource AppTokenTypeInputBrush}"/>
-                        <TextBlock FontSize="12"
-                                   Text="{Binding PriceCalculatorFreshInput, Source={x:Static loc:Translations.Instance}}"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding FreshInputDetailText}"/>
-                    <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding FreshInputCostText}"/>
-                </Grid>
-                <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,5">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                        <Border Classes="series-dot" VerticalAlignment="Center"
-                                Background="{DynamicResource AppTokenTypeOutputBrush}"/>
-                        <TextBlock FontSize="12"
-                                   Text="{Binding PriceCalculatorOutput, Source={x:Static loc:Translations.Instance}}"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Classes="receipt-detail" Text="{Binding OutputDetailText}"/>
-                    <TextBlock Grid.Column="2" Classes="receipt-cost" Text="{Binding OutputCostText}"/>
-                </Grid>
-
-                <Separator Grid.Row="4" Margin="0,10"/>
-
-                <Grid Grid.Row="5" ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
-                               Text="{Binding PriceCalculatorTotal, Source={x:Static loc:Translations.Instance}}"/>
-                    <TextBlock Grid.Column="1" Classes="receipt-total-value"
-                               Text="{Binding TotalCostText}"/>
-                </Grid>
-                <Grid Grid.Row="6" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-                    <TextBlock Grid.Column="0" Classes="receipt-blended"
-                               Text="{Binding PriceCalculatorBlended, Source={x:Static loc:Translations.Instance}}"/>
-                    <TextBlock Grid.Column="1" Classes="receipt-blended"
-                               Text="{Binding BlendedCostText}"/>
-                </Grid>
-            </Grid>
-        </Border>
-
-        <TextBlock IsVisible="{Binding HasHint}"
-                   Text="{Binding HintText}"
-                   TextWrapping="Wrap"
-                   Foreground="{DynamicResource AppMutedTextBrush}"/>
-    </StackPanel>
+    </ScrollViewer>
 </Window>

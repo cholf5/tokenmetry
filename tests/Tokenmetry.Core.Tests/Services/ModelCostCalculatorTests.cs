@@ -14,6 +14,7 @@ public class ModelCostCalculatorTests
         decimal input = 3m,
         decimal output = 15m,
         decimal cacheRead = 0.3m,
+        decimal cacheWrite = 3.75m,
         long? threshold = null,
         decimal? inputAbove = null,
         decimal? outputAbove = null,
@@ -26,11 +27,116 @@ public class ModelCostCalculatorTests
             InputPerMillion = input,
             OutputPerMillion = output,
             CacheReadPerMillion = cacheRead,
+            CacheWritePerMillion = cacheWrite,
             LongContextThreshold = threshold,
             InputAboveThresholdPerMillion = inputAbove,
             OutputAboveThresholdPerMillion = outputAbove,
             CacheReadAboveThresholdPerMillion = cacheReadAbove,
         };
+    }
+
+    // ── 缓存写第四桶 ──
+
+    [Fact]
+    public void Calculate_prices_cache_write_as_its_own_bucket()
+    {
+        // 1M 未命中输入 @$3 + 1M 缓存写 @$3.75（Entry 的 CacheWritePerMillion）+ 2M 输出 @$15。
+        var estimate = ModelCostCalculator.Calculate(Entry(cacheWrite: 3.75m), inputTokens: 1_000_000, cacheHitRate: 0m, cacheWriteTokens: 1_000_000, outputTokens: 2_000_000);
+
+        estimate.FreshInputTokens.Should().Be(1_000_000);
+        estimate.CacheReadTokens.Should().Be(0);
+        estimate.CacheWriteTokens.Should().Be(1_000_000);
+        estimate.OutputTokens.Should().Be(2_000_000);
+        estimate.FreshInputCostUsd.Should().Be(3m);
+        estimate.CacheWriteCostUsd.Should().Be(3.75m);
+        estimate.OutputCostUsd.Should().Be(30m);
+        estimate.TotalCostUsd.Should().Be(36.75m);
+        estimate.TotalTokens.Should().Be(4_000_000);
+    }
+
+    [Fact]
+    public void CalculateBuckets_prices_explicit_four_buckets()
+    {
+        var estimate = ModelCostCalculator.CalculateBuckets(
+            Entry(cacheWrite: 3.75m),
+            freshInputTokens: 2_000_000,
+            cacheReadTokens: 6_000_000,
+            cacheWriteTokens: 1_000_000,
+            outputTokens: 1_000_000);
+
+        estimate.FreshInputCostUsd.Should().Be(6m);
+        estimate.CacheReadCostUsd.Should().Be(1.8m);
+        estimate.CacheWriteCostUsd.Should().Be(3.75m);
+        estimate.OutputCostUsd.Should().Be(15m);
+        estimate.TotalCostUsd.Should().Be(26.55m);
+    }
+
+    [Fact]
+    public void CalculateBuckets_clamps_negative_buckets()
+    {
+        var estimate = ModelCostCalculator.CalculateBuckets(Entry(), -5, -5, -5, -5);
+
+        estimate.TotalTokens.Should().Be(0);
+        estimate.TotalCostUsd.Should().Be(0m);
+    }
+
+    // ── 总量配比拆分（最大余数法，和恒等于总量）──
+
+    [Theory]
+    [InlineData(1_000_000L, 20.0, 65.0, 5.0, 10.0, 200_000L, 650_000L, 50_000L, 100_000L)]
+    [InlineData(100L, 1.0, 1.0, 1.0, 1.0, 25L, 25L, 25L, 25L)]
+    [InlineData(7L, 1.0, 1.0, 1.0, 1.0, 2L, 2L, 2L, 1L)]
+    [InlineData(10L, 100.0, 0.0, 0.0, 0.0, 10L, 0L, 0L, 0L)]
+    [InlineData(-5L, 20.0, 65.0, 5.0, 10.0, 0L, 0L, 0L, 0L)]
+    public void SplitByRatio_assigns_every_token(
+        long total,
+        double fresh,
+        double cacheRead,
+        double cacheWrite,
+        double output,
+        long expectedFresh,
+        long expectedCacheRead,
+        long expectedCacheWrite,
+        long expectedOutput)
+    {
+        var split = ModelCostCalculator.SplitByRatio(
+            total, (decimal)fresh, (decimal)cacheRead, (decimal)cacheWrite, (decimal)output);
+
+        split.FreshInputTokens.Should().Be(expectedFresh);
+        split.CacheReadTokens.Should().Be(expectedCacheRead);
+        split.CacheWriteTokens.Should().Be(expectedCacheWrite);
+        split.OutputTokens.Should().Be(expectedOutput);
+        split.TotalTokens.Should().Be(Math.Max(0, total));
+    }
+
+    [Fact]
+    public void SplitByRatio_with_zero_weights_allocates_nothing()
+    {
+        var split = ModelCostCalculator.SplitByRatio(10, 0m, 0m, 0m, 0m);
+
+        split.Should().Be(default(TokenBucketSplit));
+    }
+
+    [Fact]
+    public void SplitByRatio_normalizes_weights_and_clamps_negatives()
+    {
+        // 负权重按 0；合计 2 → 各 50%。999 不能三等分：余数按小数部分分配，和仍为 999。
+        var split = ModelCostCalculator.SplitByRatio(999, -5m, 1m, 1m, 0m);
+
+        split.FreshInputTokens.Should().Be(0);
+        split.CacheReadTokens.Should().Be(500);
+        split.CacheWriteTokens.Should().Be(499);
+        split.OutputTokens.Should().Be(0);
+        split.TotalTokens.Should().Be(999);
+    }
+
+    [Fact]
+    public void SplitByRatio_with_large_total_stays_exact()
+    {
+        var split = ModelCostCalculator.SplitByRatio(long.MaxValue, 1m, 1m, 1m, 1m);
+
+        split.TotalTokens.Should().Be(long.MaxValue);
+        split.FreshInputTokens.Should().Be(split.CacheReadTokens);
     }
 
     // ── SplitCacheRead ──

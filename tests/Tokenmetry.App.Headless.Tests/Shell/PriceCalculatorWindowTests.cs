@@ -1,8 +1,12 @@
 using System;
+using System.IO;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Tokenmetry.App.Services;
@@ -32,6 +36,7 @@ public class PriceCalculatorWindowTests
                 InputPerMillion = 3m,
                 OutputPerMillion = 15m,
                 CacheReadPerMillion = 0.3m,
+                CacheWritePerMillion = 3.75m,
             },
         });
     }
@@ -61,14 +66,196 @@ public class PriceCalculatorWindowTests
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
             Assert.True(vm.HasResult);
-            // 明细区（panel Border）已随 HasResult 挂到可视树上，费用行随输入实时刷新。
-            var panel = window.GetVisualDescendants().OfType<Border>()
-                .Single(b => b.IsVisible && b.Classes.Contains("panel"));
-            Assert.True(panel.IsVisible);
+            // 账单卡（CostReceipt）已挂到可视树上，费用行随输入实时刷新。
+            var receipt = window.GetVisualDescendants().OfType<Border>()
+                .Single(b => b.Name == "CostReceipt");
+            Assert.True(receipt.IsVisible);
         }
         finally
         {
             window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Receipt_card_stays_visible_with_empty_state()
+    {
+        var viewModel = new PriceCalculatorViewModel(TestCatalog());
+        var window = new PriceCalculatorWindow { DataContext = viewModel };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+            // 没选模型、没填价：结果为空，但账单卡不能消失（此前整卡隐藏，像功能坏了）。
+            Assert.False(viewModel.HasResult);
+            var receipt = window.GetVisualDescendants().OfType<Border>()
+                .Single(b => b.Name == "CostReceipt");
+            Assert.True(receipt.IsVisible);
+        }
+        finally
+        {
+            viewModel.Detach();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Ratio_mode_shows_ratio_panel_and_prices_cache_write()
+    {
+        var settings = new AppSettings();
+        var viewModel = new PriceCalculatorViewModel(TestCatalog(), settings);
+        var window = new PriceCalculatorWindow { DataContext = viewModel };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+            viewModel.SelectedModel = viewModel.ModelOptions.Single(o => o.Id == "test-model");
+            viewModel.IsRatioMode = true;
+            viewModel.TotalTokensText = "1,000,000";
+            viewModel.RatioInputText = "20";
+            viewModel.RatioCacheReadText = "65";
+            viewModel.RatioCacheWriteText = "5";
+            viewModel.RatioOutputText = "10";
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+            Assert.True(viewModel.HasResult);
+            Assert.False(string.IsNullOrEmpty(viewModel.CacheWriteCostText));
+            Assert.Equal("ratio", settings.PriceCalculatorUsageMode);
+            Assert.NotNull(settings.PriceCalculatorRatios);
+
+            var detail = window.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "DetailPanel");
+            var ratio = window.GetVisualDescendants().OfType<StackPanel>().Single(g => g.Name == "RatioPanel");
+            Assert.False(detail.IsVisible);
+            Assert.True(ratio.IsVisible);
+        }
+        finally
+        {
+            viewModel.Detach();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Ratio_preset_can_be_saved_reapplied_and_deleted()
+    {
+        var settings = new AppSettings();
+        var viewModel = new PriceCalculatorViewModel(TestCatalog(), settings);
+        var window = new PriceCalculatorWindow { DataContext = viewModel };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            viewModel.IsRatioMode = true;
+            viewModel.RatioInputText = "10";
+            viewModel.RatioCacheReadText = "60";
+            viewModel.RatioCacheWriteText = "10";
+            viewModel.RatioOutputText = "20";
+
+            viewModel.BeginSavePresetCommand.Execute(null);
+            viewModel.PresetNameText = "mine";
+            viewModel.ConfirmSavePresetCommand.Execute(null);
+
+            var saved = viewModel.Presets.Single(p => p.Name == "mine");
+            Assert.False(saved.IsBuiltIn);
+            Assert.Same(saved, viewModel.SelectedPreset);
+            Assert.Single(settings.PriceCalculatorRatioPresets);
+
+            // 手改配比 → 与预设不再一致，选中项清空；再套回来应恢复 10/60/10/20。
+            viewModel.RatioInputText = "1";
+            Assert.Null(viewModel.SelectedPreset);
+            viewModel.SelectedPreset = viewModel.Presets.Single(p => p.Name == "mine");
+            Assert.Equal("10", viewModel.RatioInputText);
+            Assert.Equal("60", viewModel.RatioCacheReadText);
+
+            viewModel.DeletePresetCommand.Execute(null);
+            Assert.DoesNotContain(viewModel.Presets, p => p.Name == "mine");
+            Assert.Empty(settings.PriceCalculatorRatioPresets);
+        }
+        finally
+        {
+            viewModel.Detach();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void Price_calculator_renders_light_and_dark_screenshots_for_archive()
+    {
+        var archiveDir = Environment.GetEnvironmentVariable("TOKENMETRY_PRICE_CALC_PREVIEW_DIR");
+        var cases = new (ThemeVariant Variant, PriceCalculatorUsageMode Mode, bool Manual, string File)[]
+        {
+            (ThemeVariant.Light, PriceCalculatorUsageMode.Detail, false, "price-calculator-detail-light.png"),
+            (ThemeVariant.Light, PriceCalculatorUsageMode.Ratio, false, "price-calculator-ratio-light.png"),
+            (ThemeVariant.Dark, PriceCalculatorUsageMode.Ratio, false, "price-calculator-ratio-dark.png"),
+            (ThemeVariant.Light, PriceCalculatorUsageMode.Detail, true, "price-calculator-manual-light.png"),
+        };
+
+        foreach (var (variant, mode, manual, fileName) in cases)
+        {
+            var viewModel = new PriceCalculatorViewModel(TestCatalog());
+            var window = new PriceCalculatorWindow
+            {
+                DataContext = viewModel,
+                RequestedThemeVariant = variant,
+            };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+
+                // 选中态必须在挂树之后设置：AutoCompleteBox 的 Text 绑定会在装入时把
+                // 构造期预选的模型清掉（真实使用里也总是先开窗再选）。
+                viewModel.SelectedModel = viewModel.ModelOptions.Single(o => o.Id == "test-model");
+                viewModel.InputTokensText = "2,000,000";
+                viewModel.CacheHitRateText = "80";
+                viewModel.CacheWriteTokensText = "50,000";
+                viewModel.OutputTokensText = "100,000";
+                viewModel.UsageMode = mode;
+                viewModel.TotalTokensText = "10,000,000";
+                viewModel.RatioInputText = "20";
+                viewModel.RatioCacheReadText = "65";
+                viewModel.RatioCacheWriteText = "5";
+                viewModel.RatioOutputText = "10";
+                if (mode == PriceCalculatorUsageMode.Ratio)
+                {
+                    // 展示「自定义预设已选中」的真实状态（截图不参与断言，名称仅作视觉样本）。
+                    viewModel.BeginSavePresetCommand.Execute(null);
+                    viewModel.PresetNameText = "日常编码";
+                    viewModel.ConfirmSavePresetCommand.Execute(null);
+                }
+
+                if (manual)
+                {
+                    viewModel.ManualPrices = true;
+                    viewModel.ManualInputPriceText = "3";
+                    viewModel.ManualOutputPriceText = "15";
+                }
+
+                Dispatcher.UIThread.RunJobs();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+
+                if (!string.IsNullOrWhiteSpace(archiveDir))
+                {
+                    Directory.CreateDirectory(archiveDir);
+                    var path = Path.Combine(archiveDir, fileName);
+                    frame.Save(path, new PngBitmapEncoderOptions());
+                    Assert.True(File.Exists(path), $"截图未生成：{path}");
+                }
+            }
+            finally
+            {
+                viewModel.Detach();
+                window.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
         }
     }
 
