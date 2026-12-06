@@ -141,6 +141,40 @@ public class PriceCalculatorWindowTests
     }
 
     [AvaloniaFact]
+    public void Ratio_mode_columns_align_labels_and_fields()
+    {
+        var viewModel = new PriceCalculatorViewModel(TestCatalog());
+        var window = new PriceCalculatorWindow { DataContext = viewModel };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            viewModel.IsRatioMode = true;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+            static double Top(Control control, Window host) =>
+                control.TranslatePoint(default(Point), host)!.Value.Y;
+
+            var totalLabel = window.FindControl<TextBlock>("RatioTotalLabel")!;
+            var presetLabel = window.FindControl<TextBlock>("RatioPresetLabel")!;
+            var totalBox = window.FindControl<TextBox>("TotalTokensBox")!;
+            var presetPicker = window.FindControl<ComboBox>("PresetPicker")!;
+
+            // 回归锁：右列表头的「保存当前配比」按钮按 Semi 默认按钮高度撑高表头，曾把右列
+            // 标签与控件整体压低约 15px。两列表头同排、控件行同顶，两列才对得齐。
+            Assert.InRange(Math.Abs(Top(totalLabel, window) - Top(presetLabel, window)), 0, 1);
+            Assert.InRange(Math.Abs(Top(totalBox, window) - Top(presetPicker, window)), 0, 1);
+        }
+        finally
+        {
+            viewModel.Detach();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Ratio_preset_can_be_saved_reapplied_and_deleted()
     {
         var settings = new AppSettings();

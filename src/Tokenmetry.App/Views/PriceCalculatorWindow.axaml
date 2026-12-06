@@ -335,65 +335,72 @@
 
                     <!-- 配比：总量 + 四个百分比权重（按占比归一） -->
                     <StackPanel x:Name="RatioPanel" Spacing="12" IsVisible="{Binding IsRatioMode}">
-                        <Grid ColumnDefinitions="1.4*,1*" ColumnSpacing="12">
-                            <StackPanel Grid.Column="0" Spacing="5">
-                                <TextBlock Classes="setting-label"
+                        <!-- 两列的表头放在同一 Grid 行：右列表头的链接按钮按 Semi 默认按钮高度撑高行，
+                             左右标签随行高居中，下方控件行才能从同一条基线开始（否则右列整体下沉 ~15px）。 -->
+                        <StackPanel Spacing="5">
+                            <Grid ColumnDefinitions="1.4*,1*" ColumnSpacing="12">
+                                <TextBlock x:Name="RatioTotalLabel" Grid.Column="0" Classes="setting-label"
                                            Text="{Binding PriceCalculatorRatioTotal, Source={x:Static loc:Translations.Instance}}"/>
-                                <TextBox Text="{Binding TotalTokensText, Mode=TwoWay}"
-                                         Classes.error="{Binding TotalTokensInvalid}"
-                                         PlaceholderText="{Binding PriceCalculatorInputWatermark, Source={x:Static loc:Translations.Instance}}"/>
-                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
-                                            Content="1M"
-                                            Command="{Binding ApplyTotalChipCommand}"
-                                            CommandParameter="1000000"/>
-                                    <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
-                                            Content="10M"
-                                            Command="{Binding ApplyTotalChipCommand}"
-                                            CommandParameter="10000000"/>
-                                    <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
-                                            Content="100M"
-                                            Command="{Binding ApplyTotalChipCommand}"
-                                            CommandParameter="100000000"/>
-                                </StackPanel>
-                                <TextBlock Classes="field-error" IsVisible="{Binding TotalTokensInvalid}"
-                                           Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Spacing="5">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Classes="setting-label"
+                                <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                                    <TextBlock x:Name="RatioPresetLabel" Classes="setting-label"
                                                Text="{Binding PriceCalculatorRatioPreset, Source={x:Static loc:Translations.Instance}}"/>
                                     <Button Grid.Column="1" Classes="link-btn"
                                             Content="{Binding PriceCalculatorSavePreset, Source={x:Static loc:Translations.Instance}}"
                                             Command="{Binding BeginSavePresetCommand}"/>
                                 </Grid>
-                                <ComboBox x:Name="PresetPicker"
-                                          HorizontalAlignment="Stretch"
-                                          ItemsSource="{Binding Presets}"
-                                          SelectedItem="{Binding SelectedPreset, Mode=TwoWay}">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate DataType="vm:PriceCalculatorPresetOption">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                                <TextBlock Classes="stat-note"
-                                                           VerticalAlignment="Center"
-                                                           IsVisible="{Binding !IsBuiltIn}"
-                                                           Text="{Binding PriceCalculatorPresetCustomTag, Source={x:Static loc:Translations.Instance}}"/>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Classes="link-btn"
-                                            Content="{Binding PriceCalculatorDeletePreset, Source={x:Static loc:Translations.Instance}}"
-                                            Command="{Binding DeletePresetCommand}"
-                                            IsVisible="{Binding CanDeletePreset}"/>
-                                    <TextBlock Classes="stat-note" VerticalAlignment="Center"
-                                               Text="{Binding PresetStatusText}"
-                                               IsVisible="{Binding HasPresetStatus}"/>
+                            </Grid>
+                            <Grid ColumnDefinitions="1.4*,1*" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="5">
+                                    <TextBox x:Name="TotalTokensBox"
+                                             Text="{Binding TotalTokensText, Mode=TwoWay}"
+                                             Classes.error="{Binding TotalTokensInvalid}"
+                                             PlaceholderText="{Binding PriceCalculatorInputWatermark, Source={x:Static loc:Translations.Instance}}"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
+                                                Content="1M"
+                                                Command="{Binding ApplyTotalChipCommand}"
+                                                CommandParameter="1000000"/>
+                                        <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
+                                                Content="10M"
+                                                Command="{Binding ApplyTotalChipCommand}"
+                                                CommandParameter="10000000"/>
+                                        <Button Classes="app-btn" Padding="9,2" FontSize="10.5"
+                                                Content="100M"
+                                                Command="{Binding ApplyTotalChipCommand}"
+                                                CommandParameter="100000000"/>
+                                    </StackPanel>
+                                    <TextBlock Classes="field-error" IsVisible="{Binding TotalTokensInvalid}"
+                                               Text="{Binding PriceCalculatorFieldInvalid, Source={x:Static loc:Translations.Instance}}"/>
                                 </StackPanel>
-                            </StackPanel>
-                        </Grid>
+                                <StackPanel Grid.Column="1" Spacing="5">
+                                    <ComboBox x:Name="PresetPicker"
+                                              HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding Presets}"
+                                              SelectedItem="{Binding SelectedPreset, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate DataType="vm:PriceCalculatorPresetOption">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                                    <TextBlock Classes="stat-note"
+                                                               VerticalAlignment="Center"
+                                                               IsVisible="{Binding !IsBuiltIn}"
+                                                               Text="{Binding PriceCalculatorPresetCustomTag, Source={x:Static loc:Translations.Instance}}"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="link-btn"
+                                                Content="{Binding PriceCalculatorDeletePreset, Source={x:Static loc:Translations.Instance}}"
+                                                Command="{Binding DeletePresetCommand}"
+                                                IsVisible="{Binding CanDeletePreset}"/>
+                                        <TextBlock Classes="stat-note" VerticalAlignment="Center"
+                                                   Text="{Binding PresetStatusText}"
+                                                   IsVisible="{Binding HasPresetStatus}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
 
                         <!-- 行内命名保存（Enter 保存 / Esc 取消由默认按钮语义与 KeyDown 处理） -->
                         <StackPanel x:Name="SavePresetRow" Orientation="Horizontal" Spacing="8"
