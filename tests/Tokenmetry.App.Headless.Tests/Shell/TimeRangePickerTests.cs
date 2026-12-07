@@ -143,7 +143,8 @@ public class TimeRangePickerTests
         Assert.False(vm.CanApplyCustom);
         Assert.False(vm.TryApplyCustom());
         Assert.True(vm.HasValidationError);
-        Assert.True(Find<TextBlock>(flyout, "CustomValidationText").IsVisible);
+        // 校验行常驻占位（无错误时为空串）：可见性恒真，出现错误以文本非空表达。
+        Assert.False(string.IsNullOrEmpty(Find<TextBlock>(flyout, "CustomValidationText").Text));
         Assert.False(filters.IsCustomRange);
         Assert.True(flyout.IsOpen);
 

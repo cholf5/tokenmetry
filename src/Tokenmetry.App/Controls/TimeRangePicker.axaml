@@ -3,6 +3,7 @@
              xmlns:vm="using:Tokenmetry.App.ViewModels"
              xmlns:loc="using:Tokenmetry.App.Localization"
              xmlns:svc="using:Tokenmetry.App.Services"
+             xmlns:controls="using:Tokenmetry.App.Controls"
              x:Class="Tokenmetry.App.Controls.TimeRangePicker"
              x:DataType="vm:TimeRangePickerViewModel">
     <!-- D-020 顶栏时间范围选择器：当前档名 DropDownButton + Flyout 弹层。
@@ -142,11 +143,16 @@
 
                         <TextBlock Classes="setting-hint"
                                    Text="{Binding TimeRangeCustomDateFormatHint, Source={x:Static loc:Translations.Instance}}"/>
-                        <TextBlock x:Name="CustomValidationText"
-                                   Classes="setting-hint"
-                                   Foreground="{DynamicResource AppAccentRedBrush}"
-                                   Text="{Binding ValidationMessage}"
-                                   IsVisible="{Binding HasValidationError}"/>
+                        <!-- 校验行常驻预留一行高度（外层 Border 占位），但文案仍按 P1 契约只在失焦
+                             或点应用后出现（HasValidationError 门控 ShowValidation）：打字途中不提前
+                             报错，错误出现也不改变面板总高、不把底部「应用」挤出 MaxHeight。 -->
+                        <Border MinHeight="17">
+                            <TextBlock x:Name="CustomValidationText"
+                                       Classes="setting-hint"
+                                       Foreground="{DynamicResource AppAccentRedBrush}"
+                                       Text="{Binding ValidationMessage}"
+                                       IsVisible="{Binding HasValidationError}"/>
+                        </Border>
 
                         <!-- Avalonia 12.2 原生范围选择：SingleRange + 点两下成段，不手绘日历格子。
                              周锚点固定周一，与 D-020 相对档的周语义一致（不随宿主区域漂移）。 -->
@@ -155,8 +161,33 @@
                                   FirstDayOfWeek="Monday"
                                   SelectionMode="SingleRange"
                                   AllowTapRangeSelection="True"
+                                  KeyboardNavigation.TabNavigation="Once"
                                   AutomationProperties.Name="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"
                                   SelectedDatesChanged="OnCalendarDatesChanged"/>
+
+                        <!-- P2 数据密度时间轴（日历与按钮之间的粗选路径）：条形反映当前非时间筛选下的
+                             用量密度，拖动左右手柄只改草稿（文本框与日历同步），点「应用」才原子提交。
+                             日期输入框/日历仍是精确路径与键盘可达的替代路径。 -->
+                        <controls:DateRangeTimeline x:Name="RangeTimeline"
+                                                    Height="72"
+                                                    IsVisible="{Binding IsTimelineAvailable}"
+                                                    Bars="{Binding TimelineBars}"
+                                                    DomainStart="{Binding TimelineDomainStart}"
+                                                    DomainEnd="{Binding TimelineDomainEnd}"
+                                                    SelectionStart="{Binding DraftFromDate}"
+                                                    SelectionEnd="{Binding DraftToDate}"
+                                                    IsLoading="{Binding IsTimelineLoading}"
+                                                    LoadingText="{Binding TimeRangeTimelineLoading, Source={x:Static loc:Translations.Instance}}"
+                                                    EmptyText="{Binding TimeRangeTimelineEmpty, Source={x:Static loc:Translations.Instance}}"
+                                                    BarBrush="{DynamicResource AppSeries0Brush}"
+                                                    TrackBrush="{DynamicResource AppMiniTrackBrush}"
+                                                    HandleBrush="{DynamicResource AppAccentBlueBrush}"
+                                                    SelectionFillBrush="{DynamicResource AppChipBackgroundBrush}"
+                                                    DimBrush="{DynamicResource AppBackgroundBrush}"
+                                                    TextBrush="{DynamicResource AppMutedTextBrush}"
+                                                    FocusBrush="{DynamicResource AppAccentBlueBrush}"
+                                                    AutomationProperties.Name="{Binding TimeRangeTimelineName, Source={x:Static loc:Translations.Instance}}"
+                                                    AutomationProperties.HelpText="{Binding TimeRangeTimelineHelp, Source={x:Static loc:Translations.Instance}}"/>
 
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,0,0">
                             <Button x:Name="CustomCancelButton"

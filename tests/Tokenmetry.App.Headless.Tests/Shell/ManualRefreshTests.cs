@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -43,6 +44,9 @@ public class ManualRefreshTests
 
         public int ProjectCalls { get; private set; }
 
+        /// <summary>日序列查询的筛选参数（区分页面窗口查询与时间轴的无界密度查询）。</summary>
+        public List<UsageQueryFilter> DailyFilters { get; } = [];
+
         public Task<UsageKpiResult> GetKpiAsync(UsageQueryFilter filter, CancellationToken ct = default)
         {
             KpiCalls++;
@@ -52,6 +56,7 @@ public class ManualRefreshTests
         public Task<IReadOnlyList<DailyUsagePoint>> GetDailySeriesAsync(UsageQueryFilter filter, CancellationToken ct = default)
         {
             DailyCalls++;
+            DailyFilters.Add(filter);
             return Task.FromResult<IReadOnlyList<DailyUsagePoint>>(Array.Empty<DailyUsagePoint>());
         }
 
@@ -184,5 +189,27 @@ public class ManualRefreshTests
 
         Assert.True(query.ModelCalls > modelBaseline, "当前可见页（模型统计）被重查");
         Assert.Equal(kpiBaseline, query.KpiCalls); // 不可见的总览页不被重查
+    }
+
+    [AvaloniaFact]
+    public async Task RefreshCurrentPageData_refreshes_open_timeline_density()
+    {
+        var (shell, query) = CreateShell();
+        Dispatcher.UIThread.RunJobs();
+
+        // 打开自定义面板 → 时间轴首次加载（无界密度查询）。
+        shell.TimePicker.OpenCustomPanelCommand.Execute(null);
+        await shell.TimePicker.EnsureTimelineLoadedAsync();
+        var densityBaseline = query.DailyFilters.Count;
+        Assert.True(densityBaseline > 0);
+
+        shell.RefreshCurrentPageData();
+        Dispatcher.UIThread.RunJobs();
+
+        // 采集完成 → 面板还开着，密度查询也失效重查（FromDay/ToDay 仍为 null）。
+        Assert.True(query.DailyFilters.Count > densityBaseline, "刷新轮次应让打开中的时间轴重查");
+        Assert.Contains(
+            query.DailyFilters.Skip(densityBaseline),
+            f => f.FromDay is null && f.ToDay is null);
     }
 }

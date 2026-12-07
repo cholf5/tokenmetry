@@ -129,6 +129,23 @@ public class TimeRangePickerViewModelTests
     }
 
     [AvaloniaFact]
+    public void Validation_text_waits_for_blur_or_apply()
+    {
+        var vm = Create(out _);
+        vm.OpenCustomPanelCommand.Execute(null);
+
+        vm.DraftFromText = "2026-12-10";
+        vm.DraftToText = "2026-12-01";
+
+        // 打字途中不提前报错：消息存在，但可见性门控在 ShowValidation。
+        Assert.NotEmpty(vm.ValidationMessage);
+        Assert.False(vm.HasValidationError);
+
+        vm.ShowDraftValidation(); // 失焦等价路径
+        Assert.True(vm.HasValidationError);
+    }
+
+    [AvaloniaFact]
     public void Applying_custom_range_switches_filter_and_emits_one_query_signal()
     {
         var vm = Create(out var filters);

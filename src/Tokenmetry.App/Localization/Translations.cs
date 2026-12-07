@@ -114,6 +114,10 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(TimeRangeCustomDaysFormat)] = "{0} 天",
         [nameof(TimeRangeCustomApply)] = "应用",
         [nameof(TimeRangeCustomCancel)] = "取消",
+        [nameof(TimeRangeTimelineName)] = "数据密度时间轴",
+        [nameof(TimeRangeTimelineHelp)] = "拖动左右手柄选择起止日期；键盘 ←/→ 调整开始日期，Shift+←/→ 调整结束日期",
+        [nameof(TimeRangeTimelineLoading)] = "正在加载数据密度…",
+        [nameof(TimeRangeTimelineEmpty)] = "当前筛选下没有可用数据",
         [nameof(TimeRangePresetsSection)] = "我的预设",
         [nameof(TimeRangeAddPreset)] = "添加预设",
         [nameof(TimePresetDaysLabel)] = "天数",
@@ -836,6 +840,10 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(TimeRangeCustomDaysFormat)] = "{0} days",
         [nameof(TimeRangeCustomApply)] = "Apply",
         [nameof(TimeRangeCustomCancel)] = "Cancel",
+        [nameof(TimeRangeTimelineName)] = "Usage density timeline",
+        [nameof(TimeRangeTimelineHelp)] = "Drag the left and right handles to choose start and end dates; use ←/→ to adjust the start date and Shift+←/→ to adjust the end date",
+        [nameof(TimeRangeTimelineLoading)] = "Loading usage density…",
+        [nameof(TimeRangeTimelineEmpty)] = "No data available for the current filters",
         [nameof(TimeRangePresetsSection)] = "My presets",
         [nameof(TimeRangeAddPreset)] = "Add preset",
         [nameof(TimePresetDaysLabel)] = "Days",
@@ -1705,6 +1713,10 @@ public sealed partial class Translations : INotifyPropertyChanged
     public string TimeRangeCustomDaysFormat => Get();
     public string TimeRangeCustomApply => Get();
     public string TimeRangeCustomCancel => Get();
+    public string TimeRangeTimelineName => Get();
+    public string TimeRangeTimelineHelp => Get();
+    public string TimeRangeTimelineLoading => Get();
+    public string TimeRangeTimelineEmpty => Get();
     public string TimeRangePresetsSection => Get();
     public string TimeRangeAddPreset => Get();
     public string TimePresetDaysLabel => Get();

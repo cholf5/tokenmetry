@@ -3,10 +3,14 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Tokenmetry.App.Controls;
 using Tokenmetry.App.Localization;
 using Tokenmetry.App.Services;
+using Tokenmetry.Core.Abstractions;
 using Tokenmetry.Core.Models;
 
 namespace Tokenmetry.App.ViewModels;
@@ -28,6 +32,10 @@ public partial class TimeRangePickerViewModel : ViewModelBase
     private static readonly string[] IsoDateFormats = ["yyyy-MM-dd"];
 
     private readonly TimeRangePresetService? _presets;
+
+    /// <summary>数据密度时间轴的数据源（可选：隔离测试/分享海报不注入时时间轴诚实隐藏）。</summary>
+    private readonly IUsageQueryService? _usageQuery;
+
     private IReadOnlyList<TimeRangeOption> _presetOptions = [];
     private DateTime? _draftFromDate;
     private DateTime? _draftToDate;
@@ -35,10 +43,23 @@ public partial class TimeRangePickerViewModel : ViewModelBase
     private bool _toParseFailed;
     private bool _syncingDraftText;
 
-    public TimeRangePickerViewModel(FilterStateService filters, TimeRangePresetService? presets)
+    // ── 时间轴（P2）：按「非时间筛选签名」缓存；异步按代取消/丢弃，拖动只改草稿不查库 ──
+    private CancellationTokenSource? _timelineCts;
+    private int _timelineGeneration;
+    private Task? _timelineLoadTask;
+    private string? _timelineInFlightSignature;
+    private string? _timelineLoadedSignature;
+    private DateOnly[] _timelineDataDays = [];
+    private Dictionary<DateOnly, TimelineDayValue> _timelineDayValues = [];
+
+    public TimeRangePickerViewModel(
+        FilterStateService filters,
+        TimeRangePresetService? presets,
+        IUsageQueryService? usageQuery = null)
     {
         FilterState = filters ?? throw new ArgumentNullException(nameof(filters));
         _presets = presets;
+        _usageQuery = usageQuery;
         FilterState.PropertyChanged += OnFilterPropertyChanged;
         RefreshPresetOptions();
     }
@@ -102,6 +123,29 @@ public partial class TimeRangePickerViewModel : ViewModelBase
     [ObservableProperty]
     private bool _showValidation;
 
+    /// <summary>时间轴条形桶（按非时间筛选聚合；空 = 无数据态）。</summary>
+    [ObservableProperty]
+    private IReadOnlyList<TimelineBar> _timelineBars = [];
+
+    /// <summary>时间轴可视域起始日（已在数据范围外按草稿端点适度扩展）。</summary>
+    [ObservableProperty]
+    private DateTime? _timelineDomainStart;
+
+    /// <summary>时间轴可视域结束日。</summary>
+    [ObservableProperty]
+    private DateTime? _timelineDomainEnd;
+
+    /// <summary>时间轴聚合粒度（跨度 &gt;366 天按周、&gt;730 天按月）。</summary>
+    [ObservableProperty]
+    private TimelineGranularity _timelineBucketUnit = TimelineGranularity.Day;
+
+    /// <summary>时间轴数据加载中（顶部显示加载文案，保留上一轮条形）。</summary>
+    [ObservableProperty]
+    private bool _isTimelineLoading;
+
+    /// <summary>数据密度时间轴是否可用（注入查询服务即显示；隔离测试/分享海报不注入时隐藏）。</summary>
+    public bool IsTimelineAvailable => _usageQuery is not null;
+
     /// <summary>草稿起始日（日历/输入框的共同数据源；null = 不设该端界限）。</summary>
     public DateTime? DraftFromDate => _draftFromDate;
 
@@ -151,6 +195,10 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         PrefillDraft();
         ShowValidation = false;
         IsCustomPanelOpen = true;
+        if (_usageQuery is not null)
+        {
+            _ = EnsureTimelineLoadedAsync();
+        }
     }
 
     /// <summary>面板返回档位清单（丢弃草稿，不改变筛选）。</summary>
@@ -181,9 +229,11 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         return true;
     }
 
-    /// <summary>收起面板并丢弃草稿（点层外 / 取消 / 应用后复位）。</summary>
+    /// <summary>收起面板并丢弃草稿（点层外 / 取消 / 应用后复位）。在途密度查询一并取消/过代，
+    /// 关闭后到达的旧响应不会写进共享实例（顶栏与海报弹窗复用同一 VM）。</summary>
     public void ResetCustomPanel()
     {
+        CancelTimelineLoad();
         IsCustomPanelOpen = false;
         ShowValidation = false;
         _fromParseFailed = false;
@@ -196,6 +246,22 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         DraftToText = string.Empty;
         _syncingDraftText = false;
         NotifyDraftDerived();
+    }
+
+    /// <summary>取消在途密度查询并推进代号：即使底层忽略取消令牌，晚到的响应也会被丢弃。</summary>
+    private void CancelTimelineLoad()
+    {
+        if (_usageQuery is null)
+        {
+            return;
+        }
+
+        _timelineCts?.Cancel();
+        _timelineCts = null;
+        _timelineGeneration++;
+        _timelineLoadTask = null;
+        _timelineInFlightSignature = null;
+        IsTimelineLoading = false;
     }
 
     /// <summary>失焦时调：此后校验文案才出现。</summary>
@@ -216,6 +282,54 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         var from = ordered[0];
         var to = ordered[^1];
         SetDraftDates(from, to, updateTexts: true);
+    }
+
+    /// <summary>
+    /// 时间轴手柄/键盘 → 草稿。只写草稿（同步文本框与日历），不触发任何查询、不切档；
+    /// 起止按天吸附且有序（控制侧已收口，这里防御性再排一次）。
+    /// </summary>
+    public void SetDraftFromTimeline(DateTime from, DateTime to)
+    {
+        var start = from.Date;
+        var end = to.Date;
+        if (start > end)
+        {
+            (start, end) = (end, start);
+        }
+
+        if (_draftFromDate == start && _draftToDate == end)
+        {
+            return;
+        }
+
+        SetDraftDates(start, end, updateTexts: true);
+    }
+
+    /// <summary>
+    /// 确保时间轴数据已按当前非时间筛选加载：签名未变直接复用缓存；同签名的加载中请求共享等待；
+    /// 否则取消旧请求并按代加载。面板未展开时为 no-op（下次打开再查）。
+    /// </summary>
+    public async Task EnsureTimelineLoadedAsync()
+    {
+        if (_usageQuery is null || !IsCustomPanelOpen)
+        {
+            return;
+        }
+
+        var signature = BuildTimelineSignature();
+        if (_timelineLoadedSignature == signature)
+        {
+            RebuildTimeline();
+            return;
+        }
+
+        if (_timelineLoadTask is { } inFlight && _timelineInFlightSignature == signature)
+        {
+            await inFlight.ConfigureAwait(true);
+            return;
+        }
+
+        await StartTimelineLoadAsync(signature).ConfigureAwait(true);
     }
 
     /// <summary>弹层打开时刷新派生展示（清单选中项 / 入口高亮 / 区间副行）。</summary>
@@ -394,7 +508,255 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         OnPropertyChanged(nameof(ValidationMessage));
         OnPropertyChanged(nameof(HasValidationError));
         OnPropertyChanged(nameof(CanApplyCustom));
+
+        // 输入框/日历改动也刷新时间轴选区（草稿端点在数据范围外时适度扩域，不重新查库）。
+        RebuildTimeline();
     }
+
+    // ── 数据密度时间轴（P2）──────────────────────────────────────────────────────────
+
+    /// <summary>非时间筛选签名：Agent/Model/Project/Device/Host（Device 取 A12 收口后的查询值）。
+    /// 时间维度有意不入签名——时间轴永远展示"不限时间"的密度，筛选变化才失效缓存。</summary>
+    private string BuildTimelineSignature()
+    {
+        var query = GlobalFilterMapper.Build(FilterState);
+        static string Part(string? value) => value is null ? "\u0000" : value;
+        return string.Join("\u001F", Part(query.Agent), Part(query.Model), Part(query.Project), Part(query.Device), Part(query.Host));
+    }
+
+    /// <summary>时间轴查询：沿用当前各维度筛选，时间双端无界（只要实际有数据的日期）。</summary>
+    private UsageQueryFilter BuildTimelineQuery()
+    {
+        var query = GlobalFilterMapper.Build(FilterState);
+        return new UsageQueryFilter
+        {
+            FromDay = null,
+            ToDay = null,
+            Agent = query.Agent,
+            Model = query.Model,
+            Project = query.Project,
+            Device = query.Device,
+            Host = query.Host,
+        };
+    }
+
+    private async Task StartTimelineLoadAsync(string signature)
+    {
+        _timelineCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _timelineCts = cts;
+
+        var generation = ++_timelineGeneration;
+        _timelineInFlightSignature = signature;
+        IsTimelineLoading = true;
+
+        var task = LoadTimelineCoreAsync(signature, generation, cts.Token);
+        _timelineLoadTask = task;
+        try
+        {
+            await task.ConfigureAwait(true);
+        }
+        finally
+        {
+            // 任务已结束（成功/失败/取消）才释放 CTS：取消路径由本任务自己的 finally 收尾，
+            // 不会在查询仍持有令牌时提前 Dispose。
+            cts.Dispose();
+            if (ReferenceEquals(_timelineCts, cts))
+            {
+                _timelineCts = null;
+            }
+
+            if (generation == _timelineGeneration)
+            {
+                IsTimelineLoading = false;
+                _timelineLoadTask = null;
+                _timelineInFlightSignature = null;
+            }
+        }
+    }
+
+    private async Task LoadTimelineCoreAsync(string signature, int generation, CancellationToken ct)
+    {
+        try
+        {
+            var points = await _usageQuery!.GetDailySeriesAsync(BuildTimelineQuery(), ct).ConfigureAwait(true);
+            if (generation != _timelineGeneration || ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            // 加载期间筛选可能已变：结果只属于旧签名，丢弃（筛选变更处理器已发起新一轮）。
+            if (signature != BuildTimelineSignature())
+            {
+                return;
+            }
+
+            ApplyTimelineData(points);
+            _timelineLoadedSignature = signature;
+        }
+        catch (OperationCanceledException)
+        {
+            // 被新请求取消：旧结果丢弃。
+        }
+        catch (Exception ex)
+        {
+            if (generation == _timelineGeneration)
+            {
+                // 读取失败保留上一轮成功条形（stale-while-revalidate）；首次加载失败自然保持空态。
+                // 不把异常伪装成“无数据”，也不弹错/冒泡——面板其余路径照常可用。
+                Console.Error.WriteLine($"[Tokenmetry] 时间轴数据加载失败：{ex.Message}");
+            }
+        }
+    }
+
+    private void ApplyTimelineData(IReadOnlyList<DailyUsagePoint> points)
+    {
+        var days = new List<DateOnly>(points.Count);
+        var values = new Dictionary<DateOnly, TimelineDayValue>(points.Count);
+        foreach (var point in points)
+        {
+            if (UsageQueryFilter.ParseDay(point.Day) is not { } day)
+            {
+                continue;
+            }
+
+            if (values.TryGetValue(day, out var existing))
+            {
+                values[day] = new TimelineDayValue(existing.Tokens + point.TotalTokens, existing.HasData || point.HasData);
+            }
+            else
+            {
+                values[day] = new TimelineDayValue(point.TotalTokens, point.HasData);
+                days.Add(day);
+            }
+        }
+
+        days.Sort();
+        _timelineDataDays = [.. days];
+        _timelineDayValues = values;
+        RebuildTimeline();
+    }
+
+    /// <summary>由缓存的数据日 + 当前草稿端点重算可视域与条形桶（纯内存，随草稿/数据变化刷新）。</summary>
+    private void RebuildTimeline()
+    {
+        if (_timelineDataDays.Length == 0)
+        {
+            TimelineBars = [];
+            TimelineDomainStart = null;
+            TimelineDomainEnd = null;
+            TimelineBucketUnit = TimelineGranularity.Day;
+            return;
+        }
+
+        var dataMin = _timelineDataDays[0];
+        var dataMax = _timelineDataDays[^1];
+        var domainStart = dataMin;
+        var domainEnd = dataMax;
+
+        // 草稿端点落在数据范围外时适度扩域（最多 10 年），让手柄始终有可见落点；
+        // 超出这一余量的极端输入按边界收口（日期输入框/日历仍是精确路径）。
+        var slack = UsageQueryFilter.MaxDailySeriesDays - 1;
+        if (_draftFromDate is { } from && DateOnly.FromDateTime(from) < dataMin)
+        {
+            var candidate = DateOnly.FromDateTime(from);
+            domainStart = candidate >= dataMin.AddDays(-slack) ? candidate : dataMin.AddDays(-slack);
+        }
+
+        if (_draftToDate is { } to && DateOnly.FromDateTime(to) > dataMax)
+        {
+            var candidate = DateOnly.FromDateTime(to);
+            domainEnd = candidate <= dataMax.AddDays(slack) ? candidate : dataMax.AddDays(slack);
+        }
+
+        var spanDays = domainEnd.DayNumber - domainStart.DayNumber + 1;
+        var bucketUnit = spanDays > 730
+            ? TimelineGranularity.Month
+            : spanDays > 366
+                ? TimelineGranularity.Week
+                : TimelineGranularity.Day;
+
+        TimelineBucketUnit = bucketUnit;
+        TimelineDomainStart = domainStart.ToDateTime(TimeOnly.MinValue);
+        TimelineDomainEnd = domainEnd.ToDateTime(TimeOnly.MinValue);
+        TimelineBars = BuildTimelineBars(domainStart, domainEnd, bucketUnit);
+    }
+
+    /// <summary>
+    /// 按桶起点把数据日归并（O(数据日)），再按可视域顺序输出桶（O(桶数)）：
+    /// 周桶锚定周一、月桶按自然月；首尾桶按可视域裁剪，跨年/闰日由 DateOnly 日历运算保证。
+    /// </summary>
+    private IReadOnlyList<TimelineBar> BuildTimelineBars(DateOnly domainStart, DateOnly domainEnd, TimelineGranularity unit)
+    {
+        var sums = new Dictionary<DateOnly, TimelineDayValue>();
+        foreach (var day in _timelineDataDays)
+        {
+            if (day < domainStart || day > domainEnd)
+            {
+                continue;
+            }
+
+            var key = BucketStart(day, unit, domainStart);
+            var value = _timelineDayValues[day];
+            sums[key] = sums.TryGetValue(key, out var existing)
+                ? new TimelineDayValue(existing.Tokens + value.Tokens, existing.HasData || value.HasData)
+                : value;
+        }
+
+        var bars = new List<TimelineBar>();
+        var cursor = domainStart;
+        while (cursor <= domainEnd)
+        {
+            var bucketEnd = unit switch
+            {
+                TimelineGranularity.Day => cursor,
+                TimelineGranularity.Week => cursor.AddDays(6 - DaysSinceMonday(cursor)),
+                _ => new DateOnly(cursor.Year, cursor.Month, DateTime.DaysInMonth(cursor.Year, cursor.Month)),
+            };
+            if (bucketEnd > domainEnd)
+            {
+                bucketEnd = domainEnd;
+            }
+
+            var hasData = sums.TryGetValue(cursor, out var sum);
+            bars.Add(new TimelineBar(cursor, bucketEnd, hasData ? sum.Tokens : 0, hasData && sum.HasData));
+            cursor = bucketEnd.AddDays(1);
+        }
+
+        return bars;
+    }
+
+    private static DateOnly BucketStart(DateOnly day, TimelineGranularity unit, DateOnly domainStart) => unit switch
+    {
+        TimelineGranularity.Day => day,
+        TimelineGranularity.Week => MaxDate(domainStart, day.AddDays(-DaysSinceMonday(day))),
+        _ => MaxDate(domainStart, new DateOnly(day.Year, day.Month, 1)),
+    };
+
+    private static int DaysSinceMonday(DateOnly day) => ((int)day.DayOfWeek + 6) % 7;
+
+    private static DateOnly MaxDate(DateOnly left, DateOnly right) => left >= right ? left : right;
+
+    /// <summary>
+    /// 失效密度快照（后台采集完成 / 非时间筛选变化）：清签名缓存；面板开着立即按当前筛选重查，
+    /// 关着则下次打开再查——不在构造函数或弹层打开时发 I/O。调用方负责在 UI 线程执行
+    /// （顶栏刷新路径已在 <c>RunOnUIThread</c> 内）。
+    /// </summary>
+    public void InvalidateTimelineSnapshot()
+    {
+        if (_usageQuery is null)
+        {
+            return;
+        }
+
+        _timelineLoadedSignature = null;
+        if (IsCustomPanelOpen)
+        {
+            _ = StartTimelineLoadAsync(BuildTimelineSignature());
+        }
+    }
+
+    private readonly record struct TimelineDayValue(long Tokens, bool HasData);
 
     private void RefreshPresetOptions()
     {
@@ -407,6 +769,20 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         if (e.PropertyName == nameof(FilterStateService.TimeRangeOptions))
         {
             RefreshPresetOptions();
+            return;
+        }
+
+        // 非时间筛选（影响时间轴密度）：缓存失效；面板展开时按新签名重查。
+        // 时间维度有意不在此列——时间轴永远展示不限时间的密度。
+        if (e.PropertyName is nameof(FilterStateService.Agent)
+            or nameof(FilterStateService.Model)
+            or nameof(FilterStateService.Project)
+            or nameof(FilterStateService.Device)
+            or nameof(FilterStateService.Host)
+            or nameof(FilterStateService.IsSyncEnabled)
+            or nameof(FilterStateService.LocalDeviceId))
+        {
+            InvalidateTimelineSnapshot();
             return;
         }
 

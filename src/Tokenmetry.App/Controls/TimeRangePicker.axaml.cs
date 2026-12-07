@@ -26,6 +26,7 @@ public partial class TimeRangePicker : UserControl
     public TimeRangePicker()
     {
         InitializeComponent();
+        RangeTimeline.RangeChanged += OnTimelineRangeChanged;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -158,6 +159,10 @@ public partial class TimeRangePicker : UserControl
     }
 
     private void OnDraftFieldLostFocus(object? sender, RoutedEventArgs e) => _vm?.ShowDraftValidation();
+
+    /// <summary>时间轴拖动/键盘 → 草稿（只改草稿文本与日历，不查库、不切档）。</summary>
+    private void OnTimelineRangeChanged(object? sender, DateRangeTimelineRangeChangedEventArgs e)
+        => _vm?.SetDraftFromTimeline(e.Start, e.End);
 
     private void OnCustomApplyClick(object? sender, RoutedEventArgs e)
     {

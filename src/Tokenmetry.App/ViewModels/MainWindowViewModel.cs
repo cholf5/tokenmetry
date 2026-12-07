@@ -155,7 +155,8 @@ public partial class MainWindowViewModel : ViewModelBase
         // 顶栏手动刷新与定时器/托盘/设置页重扫共用同一单飞槽；未注入（测试）时刷新命令如实 no-op。
         _refreshService = refreshService;
         // D-020：时间范围选择器 VM 面共享同一 FilterStateService；预设服务可选（同上诚实降级）。
-        TimePicker = new TimeRangePickerViewModel(filters, timePresets);
+        // P2：注入查询服务后自定义面板内展示数据密度时间轴（拖动只改草稿，应用才查一次）。
+        TimePicker = new TimeRangePickerViewModel(filters, timePresets, usageQuery);
         // 更新横幅与设置页共用同一 UpdateService（设置页持有 DI 单例；测试可直接注入）。
         UpdateBanner = new UpdateBannerViewModel(updateService ?? settings.UpdateService);
 
@@ -645,6 +646,8 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         RunOnUIThread(() =>
         {
+            // 采集入库后密度快照也过期：面板开着则重查，关着只清缓存（下次打开再查）。
+            TimePicker.InvalidateTimelineSnapshot();
             if (CurrentPage is IDataRefreshAware refreshable)
             {
                 _ = refreshable.OnDataRefreshedAsync();
