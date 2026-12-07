@@ -8,33 +8,51 @@
          日期格子是真实 Button（可聚焦、带 AutomationProperties.Name），键盘：方向键移动焦点、
          Enter/空格选起止、PageUp/PageDown 翻两个月。容器 TabNavigation=Once —— 整个日历
          在 Tab 序列里只占一个停靠位，不形成键盘陷阱；日期输入框与时间轴仍是替代路径。 -->
-    <StackPanel Spacing="4">
-        <Grid ColumnDefinitions="Auto,*,*,Auto" ColumnSpacing="4">
-            <Button x:Name="PreviousMonthsButton"
-                    Classes="cal-nav"
-                    Focusable="False"
-                    Content="‹"
-                    Click="OnPreviousMonthsClick"/>
-            <TextBlock x:Name="LeftHeader"
-                       Grid.Column="1"
-                       Classes="cal-header"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"/>
-            <TextBlock x:Name="RightHeader"
-                       Grid.Column="2"
-                       Classes="cal-header"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"/>
-            <Button x:Name="NextMonthsButton"
-                    Grid.Column="3"
-                    Classes="cal-nav"
-                    Focusable="False"
-                    Content="›"
-                    Click="OnNextMonthsClick"/>
-        </Grid>
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-            <StackPanel x:Name="LeftMonthPanel"/>
-            <StackPanel x:Name="RightMonthPanel" Grid.Column="1"/>
-        </Grid>
-    </StackPanel>
+    <!-- F4：表头行与月份格行放在同一个 Grid 里、共用这一份 ColumnDefinitions/ColumnSpacing，
+         从结构上保证两个月份名的中心永远等于各自月份列（含 12 DIP 中缝）的中心，不会因两处
+         各写一遍栅格常量而漂移。翻月箭头是同列贴边的浮层（本就 Focusable=False 的纯鼠标
+         辅助，键盘走 PageUp/PageDown），不占列宽，因此不会把月份名挤偏。
+         F7：12 DIP 中缝是有意留断的——两个月份是各自独立的 6 周栅格，行不对齐，中缝不能补
+         水平连接带（细则见 DualMonthCalendar.axaml.cs 类注释）。 -->
+    <Grid ColumnDefinitions="*,*"
+          ColumnSpacing="12"
+          RowDefinitions="Auto,Auto"
+          RowSpacing="4">
+        <TextBlock x:Name="LeftHeader"
+                   Grid.Row="0"
+                   Grid.Column="0"
+                   Classes="cal-header"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"/>
+        <TextBlock x:Name="RightHeader"
+                   Grid.Row="0"
+                   Grid.Column="1"
+                   Classes="cal-header"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"/>
+        <Button x:Name="PreviousMonthsButton"
+                Grid.Row="0"
+                Grid.Column="0"
+                Classes="cal-nav"
+                HorizontalAlignment="Left"
+                VerticalAlignment="Center"
+                Focusable="False"
+                Content="‹"
+                Click="OnPreviousMonthsClick"/>
+        <Button x:Name="NextMonthsButton"
+                Grid.Row="0"
+                Grid.Column="1"
+                Classes="cal-nav"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Focusable="False"
+                Content="›"
+                Click="OnNextMonthsClick"/>
+        <StackPanel x:Name="LeftMonthPanel"
+                    Grid.Row="1"
+                    Grid.Column="0"/>
+        <StackPanel x:Name="RightMonthPanel"
+                    Grid.Row="1"
+                    Grid.Column="1"/>
+    </Grid>
 </UserControl>

@@ -36,12 +36,24 @@ public sealed class DualMonthCalendarRangeChangedEventArgs(DateTime start, DateT
 /// Enter/空格选起止、PageUp/PageDown 整体翻两个月。左右翻月箭头平移一个月（保留一个重叠月，
 /// 滑动式浏览）。容器 <c>TabNavigation=Once</c> 让整个日历只占一个 Tab 停靠位，不形成键盘陷阱；
 /// 左右翻月按钮 <c>Focusable=false</c>，键盘路径由 PageUp/PageDown 承担。</para>
+/// <para>F7（中缝是有意留断的，不要补连接带）：两个月份是各自独立的 6 周栅格，行并不对齐——
+/// 左月最后一天与右月 1 号常落在不同的周行（例如 2026-11 的 30 日在下半部，而 2026-12 的 1 日
+/// 在第一行）。12 DIP 中缝因此不是一条可以横跨两月的水平带：补一条连接带会把「不同周的格子」
+/// 谎报成左右相邻。选段在每个面板内各自完整呈现（起点 / 中段 / 终点都按各自月历绘制），中缝
+/// 只表达月份边界。</para>
 /// </summary>
 public partial class DualMonthCalendar : UserControl
 {
     private const int Weeks = 6;
     private const int DaysPerWeek = 7;
     private const int CellCount = Weeks * DaysPerWeek;
+
+    /// <summary>双月视图最晚能停靠的左月。上界止于 9999-11：右月必须恒为 9999-12，
+    /// 若允许停在 9999-12 两个面板会显示同一个月（N5）。</summary>
+    private static readonly DateTime MaxDisplayMonth = new(9999, 11, 1);
+
+    /// <summary>双月视图最早能停靠的左月（右月为 0001-02）。</summary>
+    private static readonly DateTime MinDisplayMonth = new(1, 1, 1);
 
     private readonly Button[] _leftDays = new Button[CellCount];
     private readonly Button[] _rightDays = new Button[CellCount];
@@ -67,7 +79,7 @@ public partial class DualMonthCalendar : UserControl
     {
         InitializeComponent();
 
-        _displayMonth = FirstOfMonth(DateTime.Today);
+        _displayMonth = ClampDisplayMonth(FirstOfMonth(DateTime.Today));
         BuildMonthPanel(LeftMonthPanel, _leftDays, _leftWeekdays);
         BuildMonthPanel(RightMonthPanel, _rightDays, _rightWeekdays);
         _cellsReady = true;
@@ -124,7 +136,7 @@ public partial class DualMonthCalendar : UserControl
     public void ResetView()
     {
         _anchor = null;
-        var current = FirstOfMonth(DateTime.Today);
+        var current = ClampDisplayMonth(FirstOfMonth(DateTime.Today));
         if (_displayMonth != current)
         {
             _displayMonth = current;
@@ -200,6 +212,12 @@ public partial class DualMonthCalendar : UserControl
 
         LeftHeader.Text = FormatMonth(_displayMonth);
         RightHeader.Text = FormatMonth(rightMonth);
+
+        // N5：边界处箭头置灰（ShiftMonths 同时夹紧，真实点击/PageUp/PageDown 都空转不抛）。
+        // 上界左月恒为 9999-11、右月恒为 9999-12，不再出现左右两个 9999-12；
+        // 下界左月为 0001-01、右月为 0001-02。
+        PreviousMonthsButton.IsEnabled = _displayMonth > MinDisplayMonth;
+        NextMonthsButton.IsEnabled = _displayMonth < MaxDisplayMonth;
 
         AutomationProperties.SetName(
             PreviousMonthsButton, Translations.Instance.TimeRangeCalendarPreviousMonths);
@@ -357,13 +375,13 @@ public partial class DualMonthCalendar : UserControl
 
     private void ShiftMonths(int delta)
     {
-        _displayMonth = AddMonthsExact(_displayMonth, delta);
+        _displayMonth = ClampDisplayMonth(AddMonthsExact(_displayMonth, delta));
         UpdateCells();
     }
 
     private void SetDisplayMonth(DateTime month)
     {
-        var first = FirstOfMonth(month);
+        var first = ClampDisplayMonth(month);
         if (first == _displayMonth)
         {
             return;
@@ -388,7 +406,9 @@ public partial class DualMonthCalendar : UserControl
             }
             else
             {
-                SetDisplayMonth(FirstOfMonth(target).AddMonths(-1));
+                // 统一走 AddMonthsExact：DateTime.AddMonths 在 0001-01 上会抛越界，
+                // 且未来若上界变化也不会在这里漂移。
+                SetDisplayMonth(AddMonthsExact(FirstOfMonth(target), -1));
             }
         }
 
@@ -513,6 +533,19 @@ public partial class DualMonthCalendar : UserControl
     }
 
     private static DateTime FirstOfMonth(DateTime date) => new(date.Year, date.Month, 1);
+
+    /// <summary>把左月游标夹到可显示范围（0001-01 … 9999-11），保证右月永远存在
+    /// （9999-11 的右月是 9999-12，不会与左月重合）。</summary>
+    private static DateTime ClampDisplayMonth(DateTime month)
+    {
+        var first = FirstOfMonth(month);
+        if (first < MinDisplayMonth)
+        {
+            return MinDisplayMonth;
+        }
+
+        return first > MaxDisplayMonth ? MaxDisplayMonth : first;
+    }
 
     /// <summary>
     /// 以「年 × 12 + 月」推进月份游标，再重建当月 1 日；对 31 日/闰年无漂移

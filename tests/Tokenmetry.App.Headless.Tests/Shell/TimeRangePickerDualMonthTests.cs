@@ -179,6 +179,8 @@ public class TimeRangePickerDualMonthTests
         Assert.False(filters.IsCustomRange); // 草稿未应用
 
         // 选中带跨两个月可见：起点、终点与中段各自落在正确的月份格子上。
+        // F7：中缝有意留断——两个月份是各自独立的 6 周栅格（行不对齐，如 11-30 在左月末行、
+        // 12-01 在右月首行），因此这里只要求「每月各自完整成段」，不检查也不绘制跨中缝连接带。
         Assert.Contains("range-start", FindDayButton(calendar, new DateTime(2026, 11, 25)).Classes);
         Assert.Contains("range-middle", FindDayButton(calendar, new DateTime(2026, 11, 30)).Classes);
         Assert.Contains("range-middle", FindDayButton(calendar, new DateTime(2026, 12, 1)).Classes);
@@ -332,6 +334,15 @@ public class TimeRangePickerDualMonthTests
         Assert.True(flyout.IsOpen);
         Assert.False(filters.IsCustomRange);
 
+        // 空格同样只跑命令（Button 在 KeyUp 触发 Click），不触发面板 Enter 提交。
+        window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(start, vm.DraftFromDate);
+        Assert.Equal(start.AddDays(6), vm.DraftToDate);
+        Assert.True(vm.IsCustomPanelOpen);
+        Assert.True(flyout.IsOpen);
+        Assert.False(filters.IsCustomRange);
+
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     }
@@ -446,12 +457,28 @@ public class TimeRangePickerDualMonthTests
         var (window, picker, vm, _, _) = CreateHost();
         var flyout = OpenPanel(picker);
         var calendar = Find<DualMonthCalendar>(flyout, "RangeCalendar");
+        var prevButton = calendar.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Name == "PreviousMonthsButton");
+        var nextButton = calendar.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Name == "NextMonthsButton");
 
         // 下界：0001-01-01 上按 ←/↑/PageUp 不得抛越界异常。
         vm.DraftFromText = "0001-01-01";
         vm.DraftToText = "0001-01-01";
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Assert.Equal(DateTime.MinValue.Date, calendar.DisplayMonth);
+
+        // 下界按钮口径：Prev 置灰，Next 可用；真实点击置灰的 Prev 不翻月（按钮路径）。
+        Assert.False(prevButton.IsEnabled);
+        Assert.True(nextButton.IsEnabled);
+        Assert.Equal(
+            Translations.Instance.TimeRangeCalendarPreviousMonths,
+            AutomationProperties.GetName(prevButton));
+        Assert.Equal(
+            Translations.Instance.TimeRangeCalendarNextMonths,
+            AutomationProperties.GetName(nextButton));
+        ClickControl(window, prevButton);
         Assert.Equal(DateTime.MinValue.Date, calendar.DisplayMonth);
 
         DayButtons(calendar).First(b => (DateTime)b.Tag! == DateTime.MinValue).Focus();
@@ -466,11 +493,23 @@ public class TimeRangePickerDualMonthTests
         Assert.Equal(DateTime.MinValue.Date, ((DateTime)minFocused.Tag!).Date);
 
         // 上界：9999-12-31 上按 →/↓/PageDown 同样夹紧不抛。
+        // N5：左月不能再停在 9999-12（否则右月也会是 9999-12）——夹到 9999-11，显示 Nov/Dec 9999。
         vm.DraftFromText = "9999-12-31";
         vm.DraftToText = "9999-12-31";
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        Assert.Equal(new DateTime(9999, 12, 1), calendar.DisplayMonth);
+        Assert.Equal(new DateTime(9999, 11, 1), calendar.DisplayMonth);
+        var rightHeaderAtMax = calendar.GetVisualDescendants().OfType<TextBlock>()
+            .Single(t => t.Name == "RightHeader");
+        Assert.Equal(
+            new DateTime(9999, 12, 1).ToString("Y", CultureInfo.CurrentCulture),
+            rightHeaderAtMax.Text);
+
+        // 上界按钮口径：Next 置灰、Prev 可用；真实点击置灰的 Next 不翻月（按钮路径）。
+        Assert.False(nextButton.IsEnabled);
+        Assert.True(prevButton.IsEnabled);
+        ClickControl(window, nextButton);
+        Assert.Equal(new DateTime(9999, 11, 1), calendar.DisplayMonth);
 
         DayButtons(calendar).First(b => (DateTime)b.Tag! == DateTime.MaxValue.Date).Focus();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -479,7 +518,7 @@ public class TimeRangePickerDualMonthTests
         window.KeyPress(Key.PageDown, RawInputModifiers.None, PhysicalKey.PageDown, string.Empty);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(new DateTime(9999, 12, 1), calendar.DisplayMonth);
+        Assert.Equal(new DateTime(9999, 11, 1), calendar.DisplayMonth);
         var maxFocused = Assert.IsType<Button>(FocusManagerOf(calendar)!.GetFocusedElement());
         Assert.Equal(DateTime.MaxValue.Date, ((DateTime)maxFocused.Tag!).Date);
 
@@ -524,7 +563,7 @@ public class TimeRangePickerDualMonthTests
     }
 
     [AvaloniaFact]
-    public async Task Tab_from_to_box_enters_calendar_then_leaves_to_timeline()
+    public async Task Real_initial_focus_tabs_forward_and_back_across_quick_spans_calendar_timeline_actions()
     {
         var (window, picker, vm, _, _) = CreateHost(
             TimeRangeOption.Last30Days, withQuery: true, daily: RecentDays(30));
@@ -535,26 +574,70 @@ public class TimeRangePickerDualMonthTests
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
         var calendar = Find<DualMonthCalendar>(flyout, "RangeCalendar");
+        var timeline = Find<DateRangeTimeline>(flyout, "RangeTimeline");
+        var fromBox = Find<TextBox>(flyout, "CustomFromBox");
         var toBox = Find<TextBox>(flyout, "CustomToBox");
-        toBox.Focus();
-        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        Assert.Same(toBox, FocusManagerOf(toBox)!.GetFocusedElement());
+        var quick7 = Find<Button>(flyout, "QuickSpan7Button");
+        var quick30 = Find<Button>(flyout, "QuickSpan30Button");
+        var quick90 = Find<Button>(flyout, "QuickSpan90Button");
+        var back = Find<Button>(flyout, "CustomBackButton");
+        var cancel = Find<Button>(flyout, "CustomCancelButton");
+        var apply = Find<Button>(flyout, "CustomApplyButton");
 
-        // To 框 → Tab：进入日历 Once 组，焦点落在真实日期 Button 上。
+        // F6：不手动 Focus——打开面板时代码后置把焦点 post 到开始日期框，先验证真实初始焦点。
+        Assert.Same(fromBox, FocusManagerOf(fromBox)!.GetFocusedElement());
+
+        // 正向：From → To → +7 → +30 → +90。
+        AssertNextTab(window, toBox, "开始日期框");
+        AssertNextTab(window, quick7, "结束日期框");
+        AssertNextTab(window, quick30, "+7");
+        AssertNextTab(window, quick90, "+30");
+
+        // 反向：Shift+Tab 从 +90 回到 +30，再正向回到 +90（与正向对称、无键盘陷阱）。
+        window.KeyPress(Key.Tab, RawInputModifiers.Shift, PhysicalKey.Tab, "\t");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Same(quick30, FocusManagerOf(quick30)!.GetFocusedElement());
+        AssertNextTab(window, quick90, "+30");
+
+        // 日历 Once 组：Tab 进去落在真实日期 Button 上。
         window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var focusedDay = Assert.IsType<Button>(FocusManagerOf(calendar)!.GetFocusedElement());
         Assert.IsType<DateTime>(focusedDay.Tag);
         Assert.Contains(focusedDay, DayButtons(calendar));
 
-        // 再 Tab：离开日历组到时间轴（无键盘陷阱）。
+        // 离开日历组到时间轴。
         window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-        var timeline = Find<DateRangeTimeline>(flyout, "RangeTimeline");
         Assert.Same(timeline, FocusManagerOf(timeline)!.GetFocusedElement());
+
+        // 继续：时间轴 → 取消 → 应用。
+        AssertNextTab(window, cancel, "时间轴");
+        AssertNextTab(window, apply, "取消按钮");
+
+        // 弹层是独立焦点域（Avalonia Popup）：Tab 越过最后一个「应用」后回到面板首个控件
+        // （返回）——这是包含式循环，不是键盘陷阱；键盘出口是 Esc（下面验证，档位清单仍开）。
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Same(back, FocusManagerOf(back)!.GetFocusedElement());
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, "\u001b");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(vm.IsCustomPanelOpen);
+        Assert.True(flyout.IsOpen);
 
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void AssertNextTab(Window window, Control expected, string previous)
+    {
+        window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, "\t");
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var focused = TopLevel.GetTopLevel(expected)?.FocusManager?.GetFocusedElement();
+        Assert.True(
+            ReferenceEquals(expected, focused),
+            $"在{previous}上按 Tab 应落到 {expected.Name}，实际是 {focused?.GetType().Name ?? "null"}");
     }
 
     [AvaloniaFact]
@@ -573,6 +656,20 @@ public class TimeRangePickerDualMonthTests
         Assert.Equal(new DateTime(2026, 11, 1).ToString("Y", CultureInfo.CurrentCulture), leftHeader.Text);
         Assert.Equal(new DateTime(2026, 12, 1).ToString("Y", CultureInfo.CurrentCulture), rightHeader.Text);
 
+        // 表头改栅格后，箭头仍是真实可点击按钮且无障碍名仍设置。
+        var prevMonths = calendar.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Name == "PreviousMonthsButton");
+        var nextMonths = calendar.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Name == "NextMonthsButton");
+        Assert.Equal(
+            Translations.Instance.TimeRangeCalendarPreviousMonths,
+            AutomationProperties.GetName(prevMonths));
+        Assert.Equal(
+            Translations.Instance.TimeRangeCalendarNextMonths,
+            AutomationProperties.GetName(nextMonths));
+        Assert.True(prevMonths.IsEnabled);
+        Assert.True(nextMonths.IsEnabled);
+
         ClickControl(window,
             calendar.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "NextMonthsButton"));
 
@@ -590,6 +687,118 @@ public class TimeRangePickerDualMonthTests
 
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("zh-CN", AppLanguage.SimplifiedChinese)]
+    [InlineData("ru-RU", AppLanguage.Russian)]
+    [InlineData("de-DE", AppLanguage.German)]
+    public void Month_headers_center_on_real_month_columns_and_clear_arrows_across_cultures(
+        string cultureName, AppLanguage language)
+    {
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalUiCulture = CultureInfo.CurrentUICulture;
+        var originalLanguage = Translations.Instance.CurrentLanguage;
+        var culture = new CultureInfo(cultureName);
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+        Translations.Instance.SetLanguage(language);
+        try
+        {
+            var (window, picker, vm, _, _) = CreateHost();
+            var flyout = OpenPanel(picker);
+            var calendar = Find<DualMonthCalendar>(flyout, "RangeCalendar");
+
+            // 固定到 11 月：让 ru/de 的长月名参与排版（不靠当前月份的偶然宽度）。
+            var first = new DateTime(2026, 11, 1);
+            RevealMonth(vm, calendar, first);
+
+            var leftHeader = calendar.GetVisualDescendants().OfType<TextBlock>()
+                .Single(t => t.Name == "LeftHeader");
+            var rightHeader = calendar.GetVisualDescendants().OfType<TextBlock>()
+                .Single(t => t.Name == "RightHeader");
+            var leftMonth = calendar.GetVisualDescendants().OfType<StackPanel>()
+                .Single(s => s.Name == "LeftMonthPanel");
+            var rightMonth = calendar.GetVisualDescendants().OfType<StackPanel>()
+                .Single(s => s.Name == "RightMonthPanel");
+            var prev = calendar.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Name == "PreviousMonthsButton");
+            var next = calendar.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Name == "NextMonthsButton");
+
+            // 表头文本必须真是当前文化的月名（长语种也走同一栅格）。
+            Assert.Equal(first.ToString("Y", culture), leftHeader.Text);
+            Assert.Equal(first.AddMonths(1).ToString("Y", culture), rightHeader.Text);
+
+            // F4：用真实控件中心断言（不写死 132/18 等常量），两侧都测，容差 2 DIP。
+            Assert.InRange(
+                Math.Abs(CenterX(leftHeader, calendar) - CenterX(leftMonth, calendar)),
+                0,
+                2);
+            Assert.InRange(
+                Math.Abs(CenterX(rightHeader, calendar) - CenterX(rightMonth, calendar)),
+                0,
+                2);
+
+            // 长月名不得压到贴边箭头：表头文本矩形与箭头矩形不相交。
+            Assert.False(BoundsIn(leftHeader, calendar).Intersects(BoundsIn(prev, calendar)));
+            Assert.False(BoundsIn(rightHeader, calendar).Intersects(BoundsIn(next, calendar)));
+
+            // 箭头仍带无障碍名（长语种切换后也生效）。
+            Assert.Equal(
+                Translations.Instance.TimeRangeCalendarPreviousMonths,
+                AutomationProperties.GetName(prev));
+            Assert.Equal(
+                Translations.Instance.TimeRangeCalendarNextMonths,
+                AutomationProperties.GetName(next));
+
+            // 长语种提示与快捷跨度同一行时不被截断：自然文本宽 ≤ 分配到的宽度。
+            var hint = calendar.GetVisualDescendants().OfType<TextBlock>()
+                .Concat(((Control)flyout.Content!).GetVisualDescendants().OfType<TextBlock>())
+                .First(t => t.Text == Translations.Instance.TimeRangeCustomDateFormatHint);
+            Assert.True(
+                NaturalTextWidth(hint) <= hint.Bounds.Width + 1,
+                $"提示文本自然宽 {NaturalTextWidth(hint):0.#} 超过可用宽 {hint.Bounds.Width:0.#}（{cultureName}）");
+
+            window.Close();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        }
+        finally
+        {
+            Translations.Instance.SetLanguage(originalLanguage);
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUiCulture;
+        }
+    }
+
+    private static double CenterX(Control control, Control coordinateRoot)
+    {
+        var center = control.TranslatePoint(
+            new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), coordinateRoot);
+        Assert.NotNull(center);
+        return center!.Value.X;
+    }
+
+    private static Rect BoundsIn(Control control, Control coordinateRoot)
+    {
+        var origin = control.TranslatePoint(default, coordinateRoot);
+        Assert.NotNull(origin);
+        return new Rect(origin!.Value, control.Bounds.Size);
+    }
+
+    private static double NaturalTextWidth(TextBlock source)
+    {
+        var probe = new TextBlock
+        {
+            Text = source.Text,
+            FontFamily = source.FontFamily,
+            FontSize = source.FontSize,
+            FontWeight = source.FontWeight,
+            FontStyle = source.FontStyle,
+            FontStretch = source.FontStretch,
+        };
+        probe.Measure(Size.Infinity);
+        return probe.DesiredSize.Width;
     }
 
     [AvaloniaFact]

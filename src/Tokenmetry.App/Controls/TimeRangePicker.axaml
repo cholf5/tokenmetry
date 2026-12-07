@@ -112,38 +112,11 @@
                                        Text="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"/>
                         </Grid>
 
-                        <!-- 草稿区间摘要：未选端显示 …，两端齐时附带天数。
-                             右侧是 P3 快捷跨度（以草稿起点为锚，只改草稿）：与摘要同一行，
-                             不额外占高度（面板高度是既有契约，校验态「应用」不能被挤出弹层）。 -->
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <TextBlock Classes="page-subtitle"
-                                       Text="{Binding DraftSummary}"
-                                       VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <StackPanel Grid.Column="1"
-                                        Orientation="Horizontal"
-                                        Spacing="4"
-                                        VerticalAlignment="Center">
-                                <Button x:Name="QuickSpan7Button"
-                                        Classes="cal-quick"
-                                        Content="{Binding QuickSpan7Label}"
-                                        Command="{Binding ExtendSpan7Command}"
-                                        ToolTip.Tip="{Binding QuickSpan7Help}"
-                                        AutomationProperties.Name="{Binding QuickSpan7Help}"/>
-                                <Button x:Name="QuickSpan30Button"
-                                        Classes="cal-quick"
-                                        Content="{Binding QuickSpan30Label}"
-                                        Command="{Binding ExtendSpan30Command}"
-                                        ToolTip.Tip="{Binding QuickSpan30Help}"
-                                        AutomationProperties.Name="{Binding QuickSpan30Help}"/>
-                                <Button x:Name="QuickSpan90Button"
-                                        Classes="cal-quick"
-                                        Content="{Binding QuickSpan90Label}"
-                                        Command="{Binding ExtendSpan90Command}"
-                                        ToolTip.Tip="{Binding QuickSpan90Help}"
-                                        AutomationProperties.Name="{Binding QuickSpan90Help}"/>
-                            </StackPanel>
-                        </Grid>
+                        <!-- 草稿区间摘要：未选端显示 …，两端齐时附带天数。 -->
+                        <TextBlock Classes="page-subtitle"
+                                   Text="{Binding DraftSummary}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
 
                         <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
                             <StackPanel Spacing="4">
@@ -171,8 +144,39 @@
                             </StackPanel>
                         </Grid>
 
-                        <TextBlock Classes="setting-hint"
-                                   Text="{Binding TimeRangeCustomDateFormatHint, Source={x:Static loc:Translations.Instance}}"/>
+                        <!-- 日期格式提示 + P3 快捷跨度（以草稿起点为锚，只改草稿）。快捷按钮放在
+                             起止输入框之后，正向 Tab 顺序与视觉顺序一致：From → To → +7/+30/+90
+                             → 日历 → 时间轴（不再只能 Shift+Tab 反向到达）。复用提示行的高度，
+                             不额外撑高面板（面板高度是既有契约，校验态「应用」不能被挤出弹层）。 -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Classes="setting-hint"
+                                       Text="{Binding TimeRangeCustomDateFormatHint, Source={x:Static loc:Translations.Instance}}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="QuickSpan7Button"
+                                        Classes="cal-quick"
+                                        Content="{Binding QuickSpan7Label}"
+                                        Command="{Binding ExtendSpan7Command}"
+                                        ToolTip.Tip="{Binding QuickSpan7Help}"
+                                        AutomationProperties.Name="{Binding QuickSpan7Help}"/>
+                                <Button x:Name="QuickSpan30Button"
+                                        Classes="cal-quick"
+                                        Content="{Binding QuickSpan30Label}"
+                                        Command="{Binding ExtendSpan30Command}"
+                                        ToolTip.Tip="{Binding QuickSpan30Help}"
+                                        AutomationProperties.Name="{Binding QuickSpan30Help}"/>
+                                <Button x:Name="QuickSpan90Button"
+                                        Classes="cal-quick"
+                                        Content="{Binding QuickSpan90Label}"
+                                        Command="{Binding ExtendSpan90Command}"
+                                        ToolTip.Tip="{Binding QuickSpan90Help}"
+                                        AutomationProperties.Name="{Binding QuickSpan90Help}"/>
+                            </StackPanel>
+                        </Grid>
                         <!-- 校验行常驻预留一行高度（外层 Border 占位），但文案仍按 P1 契约只在失焦
                              或点应用后出现（HasValidationError 门控 ShowValidation）：打字途中不提前
                              报错，错误出现也不改变面板总高、不把底部「应用」挤出 MaxHeight。 -->
