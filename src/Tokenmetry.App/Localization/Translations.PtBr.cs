@@ -109,7 +109,7 @@ public sealed partial class Translations
         [nameof(SyncRelayUpgradeDocs)] = "Ver documentação de atualização",
         [nameof(SyncRelaySnapshotRejected)] = "O relay está desatualizado e rejeitou o snapshot completo; o envio foi pausado e volta automaticamente após atualizar o relay.",
         [nameof(SettingsSyncSection)] = "Sincronizar configurações do app",
-        [nameof(SettingsSyncHint)] = "Apenas aparência (paleta e claro/escuro), idioma da interface, padrões do pôster e presets de período personalizados são sincronizados. Inicialização automática, comportamento ao fechar, intervalo de atualização, logs e preços de modelos ficam sempre neste dispositivo.",
+        [nameof(SettingsSyncHint)] = "Apenas aparência (paleta e claro/escuro), idioma da interface, padrões do pôster, presets de período personalizados e presets de proporção da calculadora de preços de modelos são sincronizados. Inicialização automática, comportamento ao fechar, intervalo de atualização, logs e preços de modelos ficam sempre neste dispositivo.",
         [nameof(SettingsSyncConflictTitle)] = "Confirmação da primeira sincronização",
         [nameof(SettingsSyncConflictBody)] = "Já existem configurações de outro dispositivo na nuvem e elas diferem deste dispositivo. Escolha qual deve prevalecer; você também pode deixar as configurações deste dispositivo fora da sincronização.",
         [nameof(SettingsSyncConflictUseRemote)] = "Usar configurações da nuvem",

@@ -188,4 +188,177 @@ public sealed class SettingsSyncKeysTests
 
         settings.SharePosterStyleLayouts["overview"].Should().Be("landscape");
     }
+
+    // ---- priceCalculatorRatioPresets：自定义配比预设。名称是用户自由文本，id 必须带自定义前缀 ----
+
+    private const string ValidRatio =
+        """{"id":"custom-a1","name":"日常编码","freshInputPercent":18,"cacheReadPercent":70,"cacheWritePercent":4,"outputPercent":8}""";
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_ValidEntries_AreWritten()
+    {
+        var settings = new AppSettings();
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.PriceCalculatorRatioPresets, $"[{ValidRatio}]")
+            .Should().BeTrue();
+
+        var preset = settings.PriceCalculatorRatioPresets.Should().ContainSingle().Subject;
+        preset.Id.Should().Be("custom-a1");
+        preset.Name.Should().Be("日常编码");
+        preset.FreshInputPercent.Should().Be(18m);
+        preset.OutputPercent.Should().Be(8m);
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_RoundTripsThroughRead()
+    {
+        var settings = new AppSettings();
+        settings.PriceCalculatorRatioPresets.Add(new PriceCalculatorRatioPresetSetting
+        {
+            Id = "custom-a1",
+            Name = "日常编码",
+            FreshInputPercent = 18m,
+            CacheReadPercent = 70m,
+            CacheWritePercent = 4m,
+            OutputPercent = 8.5m,
+        });
+
+        var wire = SettingsSyncKeys.Read(settings, SettingsSyncKeys.PriceCalculatorRatioPresets);
+        wire.Should().NotBeNull();
+
+        var target = new AppSettings();
+        SettingsSyncKeys.TryWrite(target, SettingsSyncKeys.PriceCalculatorRatioPresets, wire!)
+            .Should().BeTrue();
+        target.PriceCalculatorRatioPresets.Should().BeEquivalentTo(settings.PriceCalculatorRatioPresets);
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_IdWithoutCustomPrefix_IsDropped()
+    {
+        var settings = new AppSettings();
+        var value = $$"""[{"id":"chat","name":"冒名内置","freshInputPercent":1,"cacheReadPercent":1,"cacheWritePercent":1,"outputPercent":1},{{ValidRatio}}]""";
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.PriceCalculatorRatioPresets, value)
+            .Should().BeTrue();
+
+        settings.PriceCalculatorRatioPresets.Should().ContainSingle().Which.Id.Should().Be("custom-a1");
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_OnlyInvalidIds_IsRejected()
+    {
+        var settings = new AppSettings();
+        var before = settings.PriceCalculatorRatioPresets;
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.PriceCalculatorRatioPresets,
+                """[{"id":"code","name":"冒名内置","freshInputPercent":1,"cacheReadPercent":1,"cacheWritePercent":1,"outputPercent":1}]""")
+            .Should().BeFalse("id 不带自定义前缀会遮蔽内置项");
+
+        settings.PriceCalculatorRatioPresets.Should().BeSameAs(before);
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_BlankName_IsDropped()
+    {
+        var settings = new AppSettings();
+        var value = $$"""[{"id":"custom-x","name":"   ","freshInputPercent":1,"cacheReadPercent":1,"cacheWritePercent":1,"outputPercent":1},{{ValidRatio}}]""";
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.PriceCalculatorRatioPresets, value)
+            .Should().BeTrue();
+
+        settings.PriceCalculatorRatioPresets.Should().ContainSingle().Which.Id.Should().Be("custom-a1");
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_NameIsTrimmedAndCapped()
+    {
+        var settings = new AppSettings();
+        var longName = new string('名', PriceCalculatorRatioPresetSetting.MaxNameLength + 10);
+        var value = $$"""[{"id":"custom-a1","name":"  {{longName}}  ","freshInputPercent":18,"cacheReadPercent":70,"cacheWritePercent":4,"outputPercent":8}]""";
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.PriceCalculatorRatioPresets, value)
+            .Should().BeTrue();
+
+        var preset = settings.PriceCalculatorRatioPresets.Should().ContainSingle().Subject;
+        preset.Name.Should().Be(new string('名', PriceCalculatorRatioPresetSetting.MaxNameLength));
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_NegativePercent_ClampedToZero()
+    {
+        var settings = new AppSettings();
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.PriceCalculatorRatioPresets,
+                """[{"id":"custom-a1","name":"负权重","freshInputPercent":-5,"cacheReadPercent":1,"cacheWritePercent":1,"outputPercent":1}]""")
+            .Should().BeTrue();
+
+        settings.PriceCalculatorRatioPresets.Should().ContainSingle()
+            .Which.FreshInputPercent.Should().Be(0m);
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_DuplicateIds_Collapse()
+    {
+        var settings = new AppSettings();
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.PriceCalculatorRatioPresets, $"[{ValidRatio},{ValidRatio}]")
+            .Should().BeTrue();
+
+        settings.PriceCalculatorRatioPresets.Should().ContainSingle("稳定 id 即身份");
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_CapsAtMaxCount()
+    {
+        var settings = new AppSettings();
+        var entries = string.Join(",", Enumerable.Range(0, PriceCalculatorRatioPresetSetting.MaxCount + 5)
+            .Select(i => $$"""{"id":"custom-{{i}}","name":"预设{{i}}","freshInputPercent":1,"cacheReadPercent":1,"cacheWritePercent":1,"outputPercent":1}"""));
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.PriceCalculatorRatioPresets, $"[{entries}]")
+            .Should().BeTrue();
+
+        settings.PriceCalculatorRatioPresets.Should().HaveCount(PriceCalculatorRatioPresetSetting.MaxCount);
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_EmptyArray_ClearsLocal()
+    {
+        var settings = new AppSettings();
+        settings.PriceCalculatorRatioPresets.Add(new PriceCalculatorRatioPresetSetting
+        {
+            Id = "custom-local",
+            Name = "本机预设",
+            FreshInputPercent = 25m,
+            CacheReadPercent = 25m,
+            CacheWritePercent = 25m,
+            OutputPercent = 25m,
+        });
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.PriceCalculatorRatioPresets, "[]")
+            .Should().BeTrue();
+
+        settings.PriceCalculatorRatioPresets.Should().BeEmpty("空清单是合法的远端状态，不是坏编码");
+    }
+
+    [Fact]
+    public void PriceCalculatorRatioPresets_InvalidJson_IsRejected()
+    {
+        var settings = new AppSettings();
+        settings.PriceCalculatorRatioPresets.Add(new PriceCalculatorRatioPresetSetting
+        {
+            Id = "custom-local",
+            Name = "本机预设",
+        });
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.PriceCalculatorRatioPresets, "[{\"id\":")
+            .Should().BeFalse("坏编码如实拒绝、保留本机值");
+
+        settings.PriceCalculatorRatioPresets.Should().ContainSingle();
+    }
 }

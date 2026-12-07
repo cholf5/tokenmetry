@@ -403,6 +403,12 @@ public static class AppServices
                 _provider.GetRequiredService<TimeRangePresetService>().Load();
             }
 
+            if (keys.Contains(SettingsSyncKeys.PriceCalculatorRatioPresets))
+            {
+                // 计价器窗口关窗即弃；开着时热重读，避免下一次保存用旧清单覆盖同步来的预设。
+                _provider.GetRequiredService<Services.PriceCalculatorLauncher>().ReloadSyncedPresets();
+            }
+
             _provider.GetRequiredService<SettingsViewModel>().ApplySyncedSettings(keys);
         }
         catch (Exception ex)

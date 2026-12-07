@@ -84,11 +84,11 @@ public sealed partial class PriceCalculatorViewModel : ObservableObject
     private const int MaxOptions = 300;
 
     /// <summary>自定义预设上限（超出的按最早保存的淘汰，避免 settings.json 无限膨胀）。</summary>
-    private const int MaxCustomPresets = 20;
+    private const int MaxCustomPresets = PriceCalculatorRatioPresetSetting.MaxCount;
 
     private const string ModeDetail = "detail";
     private const string ModeRatio = "ratio";
-    private const string CustomPresetIdPrefix = "custom-";
+    private const string CustomPresetIdPrefix = PriceCalculatorRatioPresetSetting.CustomIdPrefix;
     private const string EmptyValue = "—";
 
     private readonly ModelCatalog _catalog;
@@ -401,6 +401,16 @@ public sealed partial class PriceCalculatorViewModel : ObservableObject
         PersistPreferences(immediate: true);
     }
 
+    /// <summary>
+    /// 设置同步拉回配比预设后热应用（UI 线程）：重读设置里的自定义清单并重建下拉。
+    /// 保留当前配比输入与仍存在的选中项；窗口开着时若不清掉旧清单，下一次保存会把同步来的预设覆盖掉。
+    /// </summary>
+    public void ReloadSyncedPresets()
+    {
+        LoadCustomPresets();
+        RebuildPresets();
+    }
+
     /// <summary>复制按钮的纯文本估算（剪贴板写入在窗口代码里，VM 不依赖显示平台）。</summary>
     public string BuildCopyText()
     {
@@ -525,9 +535,9 @@ public sealed partial class PriceCalculatorViewModel : ObservableObject
             return;
         }
 
-        if (name.Length > 40)
+        if (name.Length > PriceCalculatorRatioPresetSetting.MaxNameLength)
         {
-            name = name[..40];
+            name = name[..PriceCalculatorRatioPresetSetting.MaxNameLength];
         }
 
         var existing = _customPresets.FirstOrDefault(

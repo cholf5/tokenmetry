@@ -26,6 +26,7 @@ public static class SettingsSyncKeys
     public const string SharePosterMargin = "sharePosterMargin";
     public const string SharePosterStyleLayouts = "sharePosterStyleLayouts";
     public const string CustomTimePresets = "customTimePresets";
+    public const string PriceCalculatorRatioPresets = "priceCalculatorRatioPresets";
 
     /// <summary>过线键全集（顺序稳定，便于测试与日志）。</summary>
     public static IReadOnlyList<string> All { get; } =
@@ -40,6 +41,7 @@ public static class SettingsSyncKeys
         SharePosterMargin,
         SharePosterStyleLayouts,
         CustomTimePresets,
+        PriceCalculatorRatioPresets,
     ];
 
     /// <summary>读当前值（null = 该字段本次无值/不可编码，跳过）。</summary>
@@ -59,6 +61,9 @@ public static class SettingsSyncKeys
         CustomTimePresets => JsonSerializer.Serialize(
             settings.CustomTimePresets ?? new List<RelativeRangePresetSetting>(),
             SyncJsonContext.Default.ListRelativeRangePresetSetting),
+        PriceCalculatorRatioPresets => JsonSerializer.Serialize(
+            settings.PriceCalculatorRatioPresets ?? new List<PriceCalculatorRatioPresetSetting>(),
+            SyncJsonContext.Default.ListPriceCalculatorRatioPresetSetting),
         _ => null,
     };
 
@@ -215,6 +220,73 @@ public static class SettingsSyncKeys
                 }
 
                 settings.CustomTimePresets = accepted;
+                return true;
+
+            case PriceCalculatorRatioPresets:
+                List<PriceCalculatorRatioPresetSetting>? ratioPresets;
+                try
+                {
+                    ratioPresets = JsonSerializer.Deserialize(
+                        value, SyncJsonContext.Default.ListPriceCalculatorRatioPresetSetting);
+                }
+                catch (JsonException)
+                {
+                    return false;
+                }
+
+                if (ratioPresets is null)
+                {
+                    return false;
+                }
+
+                // 与计价器 LoadCustomPresets / ConfirmSavePreset 同一封闭词表：远端是不可信输入。
+                // id 必须带自定义前缀（内置 chat/code/doc 不落盘，同名 id 会遮蔽内置项）、去重；
+                // 名称 trim 后非空并截到上限；百分比钳到非负；条数封顶。坏条目逐条丢弃，
+                // 整值一条都站不住时如实拒绝，不拿空清单覆盖本机预设。
+                var acceptedRatios = new List<PriceCalculatorRatioPresetSetting>();
+                var seenRatioIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var preset in ratioPresets)
+                {
+                    if (preset is null
+                        || string.IsNullOrEmpty(preset.Id)
+                        || !preset.Id.StartsWith(PriceCalculatorRatioPresetSetting.CustomIdPrefix, StringComparison.Ordinal)
+                        || !seenRatioIds.Add(preset.Id))
+                    {
+                        continue;
+                    }
+
+                    var name = preset.Name?.Trim();
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        continue;
+                    }
+
+                    if (name.Length > PriceCalculatorRatioPresetSetting.MaxNameLength)
+                    {
+                        name = name[..PriceCalculatorRatioPresetSetting.MaxNameLength];
+                    }
+
+                    acceptedRatios.Add(new PriceCalculatorRatioPresetSetting
+                    {
+                        Id = preset.Id,
+                        Name = name,
+                        FreshInputPercent = Math.Max(0m, preset.FreshInputPercent),
+                        CacheReadPercent = Math.Max(0m, preset.CacheReadPercent),
+                        CacheWritePercent = Math.Max(0m, preset.CacheWritePercent),
+                        OutputPercent = Math.Max(0m, preset.OutputPercent),
+                    });
+                    if (acceptedRatios.Count == PriceCalculatorRatioPresetSetting.MaxCount)
+                    {
+                        break;
+                    }
+                }
+
+                if (acceptedRatios.Count == 0 && ratioPresets.Count > 0)
+                {
+                    return false;
+                }
+
+                settings.PriceCalculatorRatioPresets = acceptedRatios;
                 return true;
 
             default:

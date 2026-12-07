@@ -109,7 +109,7 @@ public sealed partial class Translations
         [nameof(SyncRelayUpgradeDocs)] = "アップグレード手順を見る",
         [nameof(SyncRelaySnapshotRejected)] = "リレーが古いため完全なスナップショットが受け入れられませんでした。送信を一時停止しました。リレーを更新すると自動的に再開します。",
         [nameof(SettingsSyncSection)] = "アプリ設定を同期",
-        [nameof(SettingsSyncHint)] = "外観（パレットとライト/ダーク）、表示言語、ポスターの既定値、カスタム期間プリセットのみを同期します。自動起動・ウィンドウを閉じたときの動作・更新間隔・ログ・モデル価格は常にこのデバイスに残ります。",
+        [nameof(SettingsSyncHint)] = "外観（パレットとライト/ダーク）、表示言語、ポスターの既定値、カスタム期間プリセット、モデル料金計算ツールの比率プリセットのみを同期します。自動起動・ウィンドウを閉じたときの動作・更新間隔・ログ・モデル価格は常にこのデバイスに残ります。",
         [nameof(SettingsSyncConflictTitle)] = "初回同期の確認",
         [nameof(SettingsSyncConflictBody)] = "クラウドには別のデバイスの設定があり、このデバイスと異なります。どちらを優先するか選んでください。このデバイスの設定を同期しないこともできます。",
         [nameof(SettingsSyncConflictUseRemote)] = "クラウドの設定を使用",

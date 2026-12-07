@@ -109,7 +109,7 @@ public sealed partial class Translations
         [nameof(SyncRelayUpgradeDocs)] = "Upgrade-Dokumentation ansehen",
         [nameof(SyncRelaySnapshotRejected)] = "Der Relay ist veraltet und hat den vollständigen Snapshot abgelehnt; das Senden ist pausiert und wird nach dem Relay-Upgrade automatisch fortgesetzt.",
         [nameof(SettingsSyncSection)] = "App-Einstellungen synchronisieren",
-        [nameof(SettingsSyncHint)] = "Nur Darstellung (Palette und Hell/Dunkel), Oberflächensprache, Poster-Standardwerte und benutzerdefinierte Zeitraum-Presets werden synchronisiert. Autostart, Schließverhalten, Aktualisierungsintervall, Protokolle und Modellpreise bleiben immer auf diesem Gerät.",
+        [nameof(SettingsSyncHint)] = "Nur Darstellung (Palette und Hell/Dunkel), Oberflächensprache, Poster-Standardwerte, benutzerdefinierte Zeitraum-Presets und Verhältnis-Presets des Modell-Preisrechners werden synchronisiert. Autostart, Schließverhalten, Aktualisierungsintervall, Protokolle und Modellpreise bleiben immer auf diesem Gerät.",
         [nameof(SettingsSyncConflictTitle)] = "Bestätigung der ersten Synchronisierung",
         [nameof(SettingsSyncConflictBody)] = "In der Cloud liegen bereits Einstellungen eines anderen Geräts, die von diesem Gerät abweichen. Wähle, welche gelten sollen; du kannst die Einstellungen dieses Geräts auch von der Synchronisierung ausnehmen.",
         [nameof(SettingsSyncConflictUseRemote)] = "Cloud-Einstellungen verwenden",

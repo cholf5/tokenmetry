@@ -109,7 +109,7 @@ public sealed partial class Translations
         [nameof(SyncRelayUpgradeDocs)] = "Voir la documentation de mise à jour",
         [nameof(SyncRelaySnapshotRejected)] = "Le relais est obsolète et a refusé l’instantané complet ; l’envoi est suspendu et reprendra automatiquement après la mise à jour du relais.",
         [nameof(SettingsSyncSection)] = "Synchroniser les réglages de l’application",
-        [nameof(SettingsSyncHint)] = "Seuls l’apparence (palette et clair/sombre), la langue de l’interface, les valeurs par défaut de l’affiche et les préréglages de période personnalisés sont synchronisés. Le démarrage automatique, le comportement à la fermeture, l’intervalle d’actualisation, les journaux et les prix des modèles restent toujours sur cet appareil.",
+        [nameof(SettingsSyncHint)] = "Seuls l’apparence (palette et clair/sombre), la langue de l’interface, les valeurs par défaut de l’affiche, les préréglages de période personnalisés et les préréglages de répartition de la calculatrice de prix des modèles sont synchronisés. Le démarrage automatique, le comportement à la fermeture, l’intervalle d’actualisation, les journaux et les prix des modèles restent toujours sur cet appareil.",
         [nameof(SettingsSyncConflictTitle)] = "Confirmation de la première synchronisation",
         [nameof(SettingsSyncConflictBody)] = "Des réglages d’un autre appareil existent déjà dans le cloud et diffèrent de ceux-ci. Choisissez lesquels appliquer ; vous pouvez aussi garder les réglages de cet appareil hors synchronisation.",
         [nameof(SettingsSyncConflictUseRemote)] = "Utiliser les réglages du cloud",

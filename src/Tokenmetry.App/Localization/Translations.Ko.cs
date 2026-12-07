@@ -109,7 +109,7 @@ public sealed partial class Translations
         [nameof(SyncRelayUpgradeDocs)] = "업그레이드 문서 보기",
         [nameof(SyncRelaySnapshotRejected)] = "릴레이가 오래되어 전체 스냅샷이 거부되었습니다. 푸시를 일시 중지했으며 릴레이를 업그레이드하면 자동으로 재개됩니다.",
         [nameof(SettingsSyncSection)] = "앱 설정 동기화",
-        [nameof(SettingsSyncHint)] = "테마(팔레트·라이트/다크), 인터페이스 언어, 포스터 기본값, 사용자 지정 기간 프리셋만 동기화합니다. 자동 시작, 창 닫기 동작, 새로 고침 간격, 로그, 모델 가격은 항상 이 기기에 남습니다.",
+        [nameof(SettingsSyncHint)] = "테마(팔레트·라이트/다크), 인터페이스 언어, 포스터 기본값, 사용자 지정 기간 프리셋, 모델 가격 계산기의 비율 프리셋만 동기화합니다. 자동 시작, 창 닫기 동작, 새로 고침 간격, 로그, 모델 가격은 항상 이 기기에 남습니다.",
         [nameof(SettingsSyncConflictTitle)] = "첫 동기화 확인",
         [nameof(SettingsSyncConflictBody)] = "클라우드에 다른 기기의 설정이 있으며 이 기기와 다릅니다. 어느 쪽을 기준으로 할지 선택하세요. 이 기기의 설정을 동기화하지 않을 수도 있습니다.",
         [nameof(SettingsSyncConflictUseRemote)] = "클라우드 설정 사용",

@@ -71,4 +71,19 @@ public sealed class PriceCalculatorLauncher
         _window = window;
         window.Show();
     }
+
+    /// <summary>设置同步拉回配比预设后热应用（UI 线程）：窗口没开就无事可做，下次开窗自然读取最新值。</summary>
+    public void ReloadSyncedPresets()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(ReloadSyncedPresets);
+            return;
+        }
+
+        if (_window?.DataContext is PriceCalculatorViewModel viewModel)
+        {
+            viewModel.ReloadSyncedPresets();
+        }
+    }
 }

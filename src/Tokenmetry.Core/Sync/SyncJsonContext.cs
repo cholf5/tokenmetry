@@ -28,5 +28,6 @@ namespace Tokenmetry.Core.Sync;
 [JsonSerializable(typeof(SettingsSyncPutRequest))]
 [JsonSerializable(typeof(SettingsSyncResponse))]
 [JsonSerializable(typeof(List<RelativeRangePresetSetting>))]
+[JsonSerializable(typeof(List<PriceCalculatorRatioPresetSetting>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
 public sealed partial class SyncJsonContext : JsonSerializerContext;

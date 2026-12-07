@@ -316,6 +316,39 @@ public sealed class SettingsSyncRunnerTests
     }
 
     [Fact]
+    public async Task RemoteRatioPresets_AreAppliedAndPersisted()
+    {
+        var fixture = new Fixture();
+        fixture.Settings.SettingsSyncFirstSyncPolicy = SettingsSyncFirstSyncPolicies.UseRemote;
+        // 远端值按客户端同一序列化器生成（两台设备同源），否则字符串比对会把合法的远端值当成本地变更回推。
+        var remoteSettings = new AppSettings();
+        remoteSettings.PriceCalculatorRatioPresets.Add(new PriceCalculatorRatioPresetSetting
+        {
+            Id = "custom-a1",
+            Name = "日常编码",
+            FreshInputPercent = 18m,
+            CacheReadPercent = 70m,
+            CacheWritePercent = 4m,
+            OutputPercent = 8m,
+        });
+        var wire = SettingsSyncKeys.Read(remoteSettings, SettingsSyncKeys.PriceCalculatorRatioPresets)!;
+        fixture.Backend.Remote.Add(new SyncedSetting(
+            SettingsSyncKeys.PriceCalculatorRatioPresets,
+            wire,
+            new DateTimeOffset(2026, 11, 23, 12, 0, 0, TimeSpan.Zero)));
+
+        var outcome = await fixture.Runner.RunOnceAsync();
+
+        outcome.Applied.Should().Contain(SettingsSyncKeys.PriceCalculatorRatioPresets);
+        var preset = fixture.Settings.PriceCalculatorRatioPresets.Should().ContainSingle().Subject;
+        preset.Id.Should().Be("custom-a1");
+        preset.Name.Should().Be("日常编码");
+        fixture.Backend.LastPut.Should().NotContain(
+            update => update.Key == SettingsSyncKeys.PriceCalculatorRatioPresets, "采纳的远端值不回推");
+        fixture.SettingsStore.SaveCount.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Disabled_DoesNothing()
     {
         var fixture = new Fixture(enabled: false);

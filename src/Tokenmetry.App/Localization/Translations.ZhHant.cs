@@ -109,7 +109,7 @@ public sealed partial class Translations
         [nameof(SyncRelayUpgradeDocs)] = "查看升級文件",
         [nameof(SyncRelaySnapshotRejected)] = "中繼版本過舊，整份快照未被接受；已暫停推送，升級中繼後會自動恢復。",
         [nameof(SettingsSyncSection)] = "同步應用設定",
-        [nameof(SettingsSyncHint)] = "僅同步外觀（調色板與明暗）、介面語言、海報預設值與自訂時間預設；開機自啟、關窗行為、重新整理間隔、日誌與模型價格一律留在本機。",
+        [nameof(SettingsSyncHint)] = "僅同步外觀（調色板與明暗）、介面語言、海報預設值、自訂時間預設與計價器配比預設；開機自啟、關窗行為、重新整理間隔、日誌與模型價格一律留在本機。",
         [nameof(SettingsSyncConflictTitle)] = "首次同步需要確認",
         [nameof(SettingsSyncConflictBody)] = "雲端已有其他裝置的設定，且與本機不同。請選擇以哪一種為準；也可以讓本機設定不參與設定同步。",
         [nameof(SettingsSyncConflictUseRemote)] = "採用雲端設定",

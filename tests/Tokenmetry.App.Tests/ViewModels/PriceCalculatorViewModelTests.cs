@@ -311,6 +311,44 @@ public class PriceCalculatorViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ReloadSyncedPresets_ReplacesCustomList_AndKeepsCurrentInput()
+    {
+        var settings = new AppSettings();
+        var vm = new PriceCalculatorViewModel(_catalog, settings);
+        try
+        {
+            vm.IsRatioMode = true;
+            vm.RatioInputText = "20";
+            vm.RatioCacheReadText = "60";
+            vm.RatioCacheWriteText = "10";
+            vm.RatioOutputText = "10";
+
+            // 模拟设置同步把另一台设备的预设写回 AppSettings（runner 的写回路径）。
+            settings.PriceCalculatorRatioPresets =
+            [
+                new PriceCalculatorRatioPresetSetting
+                {
+                    Id = "custom-synced",
+                    Name = "同步来的",
+                    FreshInputPercent = 10m,
+                    CacheReadPercent = 80m,
+                    CacheWritePercent = 5m,
+                    OutputPercent = 5m,
+                },
+            ];
+
+            vm.ReloadSyncedPresets();
+
+            vm.Presets.Should().Contain(preset => preset.Id == "custom-synced" && !preset.IsBuiltIn);
+            vm.RatioInputText.Should().Be("20", "重读预设不等于套用预设，当前输入不动");
+        }
+        finally
+        {
+            vm.Detach();
+        }
+    }
+
+    [Fact]
     public void Language_switch_recomputes_hint_strings()
     {
         var original = Translations.Instance.CurrentLanguage;

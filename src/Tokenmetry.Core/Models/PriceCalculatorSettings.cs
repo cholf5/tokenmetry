@@ -21,6 +21,15 @@ public sealed class PriceCalculatorRatioSetting
 /// </summary>
 public sealed class PriceCalculatorRatioPresetSetting
 {
+    /// <summary>自定义预设 id 前缀（内置 chat/code/doc 不落盘，只有用户保存的才带此前缀）。</summary>
+    public const string CustomIdPrefix = "custom-";
+
+    /// <summary>自定义预设数量上限（与计价器保存/装载处共用，防止清单无限膨胀）。</summary>
+    public const int MaxCount = 20;
+
+    /// <summary>预设名长度上限（与计价器保存处共用）。</summary>
+    public const int MaxNameLength = 40;
+
     /// <summary>稳定 id（自定义预设以 <c>custom-</c> 前缀 + GUID）。</summary>
     public string Id { get; set; } = string.Empty;
 
