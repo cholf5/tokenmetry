@@ -109,8 +109,9 @@ public class FilterStateServiceTests : IDisposable
         FilterStateService.AffectsQueries(nameof(FilterStateService.Model)).Should().BeTrue();
         FilterStateService.AffectsQueries(nameof(FilterStateService.Project)).Should().BeTrue();
         FilterStateService.AffectsQueries(nameof(FilterStateService.Host)).Should().BeTrue();
-        FilterStateService.AffectsQueries(nameof(FilterStateService.CustomFromDate)).Should().BeTrue();
-        FilterStateService.AffectsQueries(nameof(FilterStateService.CustomToDate)).Should().BeTrue();
+        // 自定义起止不单独触发查询：ApplyCustomRange 原子提交并单发 TimeRange（一次应用只查一轮）。
+        FilterStateService.AffectsQueries(nameof(FilterStateService.CustomFromDate)).Should().BeFalse();
+        FilterStateService.AffectsQueries(nameof(FilterStateService.CustomToDate)).Should().BeFalse();
         FilterStateService.AffectsQueries(nameof(FilterStateService.Display)).Should().BeFalse();
         FilterStateService.AffectsQueries(nameof(FilterStateService.AgentOptions)).Should().BeFalse();
     }

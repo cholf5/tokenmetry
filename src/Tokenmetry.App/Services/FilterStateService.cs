@@ -328,6 +328,10 @@ public sealed class FilterStateService : ObservableObject
     /// 空 = 语言切换全属性广播（整页重查重渲染），其余为筛选的可变维度。
     /// IsSyncEnabled/LocalDeviceId 改变查询语义（A12 强制本机 ↔ 合并视图），入列；
     /// Display 是派生串，不在此列（避免一次变更触发两次重查）。
+    /// <para>自定义起止日期不在此列：运行时唯一的用户编辑路径是
+    /// <see cref="ApplyCustomRange"/>——一次写入两端并单发 <see cref="TimeRange"/>，
+    /// 页面只重查一次。单独改日期只在启动恢复 / 测试里出现；当前档位不是自定义时
+    /// 它本来就不影响查询，旧版两个 DatePicker「改一端查一次」的抖动正是要消掉的。</para>
     /// </summary>
     public static bool AffectsQueries(string? propertyName) =>
         string.IsNullOrEmpty(propertyName)
@@ -338,9 +342,7 @@ public sealed class FilterStateService : ObservableObject
         || propertyName == nameof(Device)
         || propertyName == nameof(Host)
         || propertyName == nameof(IsSyncEnabled)
-        || propertyName == nameof(LocalDeviceId)
-        || propertyName == nameof(CustomFromDate)
-        || propertyName == nameof(CustomToDate);
+        || propertyName == nameof(LocalDeviceId);
 
     /// <summary>时间范围选项（顶栏范围选择器数据源）：初始为内置档 + 自定义哨兵，用户预设由
     /// <see cref="TimeRangePresetService"/> 装载后经 <see cref="UpdateTimeRangeOptions"/> 整体替换。</summary>
@@ -416,23 +418,80 @@ public sealed class FilterStateService : ObservableObject
     }
 
     /// <summary>
-    /// 自定义范围起始日（含；DatePicker SelectedDate 绑定源，取本地自然日的 0 点）。
+    /// 自定义范围起始日（含；取本地自然日的 0 点）。
     /// 仅 <see cref="TimeRange.Custom"/> 档参与查询映射（未选侧 = 不设该端界限）。
+    /// 运行时用户编辑请走 <see cref="ApplyCustomRange"/>（两端原子提交、只查一次）；
+    /// 本 setter 保留给启动恢复与测试，自定义档生效时改它会补发一次
+    /// <see cref="TimeRange"/> 作为查询信号。
     /// </summary>
     public DateTimeOffset? CustomFromDate
     {
         get => _customFromDate;
-        set => SetOnUi(() => SetProperty(ref _customFromDate, value));
+        set => SetOnUi(() =>
+        {
+            if (!SetProperty(ref _customFromDate, value))
+            {
+                return false;
+            }
+
+            if (_timeRange.IsCustom)
+            {
+                OnPropertyChanged(nameof(TimeRange));
+            }
+
+            return true;
+        });
     }
 
     /// <summary>自定义范围结束日（含；语义同 <see cref="CustomFromDate"/>）。</summary>
     public DateTimeOffset? CustomToDate
     {
         get => _customToDate;
-        set => SetOnUi(() => SetProperty(ref _customToDate, value));
+        set => SetOnUi(() =>
+        {
+            if (!SetProperty(ref _customToDate, value))
+            {
+                return false;
+            }
+
+            if (_timeRange.IsCustom)
+            {
+                OnPropertyChanged(nameof(TimeRange));
+            }
+
+            return true;
+        });
     }
 
-    /// <summary>当前是否为自定义档（顶部栏据此显隐起止日期选择器）。</summary>
+    /// <summary>
+    /// 原子应用自定义起止：一次写入两端 + 切到自定义档，只发一轮查询信号。
+    /// 选择器「应用」按钮的唯一提交口——日期本身不在 <see cref="AffectsQueries"/> 里，
+    /// 由末尾单发的 <see cref="TimeRange"/> 驱动页面重查（读取的已是新日期）。
+    /// 与当前生效值完全一致时不发通知（避免重复查同一窗口）。
+    /// </summary>
+    public void ApplyCustomRange(DateTimeOffset? from, DateTimeOffset? to)
+    {
+        RunOnUi(() =>
+        {
+            if (_timeRange.IsCustom && _customFromDate == from && _customToDate == to)
+            {
+                return;
+            }
+
+            _customFromDate = from;
+            _customToDate = to;
+            _timeRange = TimeRangeOption.Custom;
+
+            // 日期/档位属性先更新（绑定与持久化读最终值），TimeRange 最后作为单次查询信号。
+            OnPropertyChanged(nameof(CustomFromDate));
+            OnPropertyChanged(nameof(CustomToDate));
+            OnPropertyChanged(nameof(IsCustomRange));
+            OnPropertyChanged(nameof(TimeRange));
+            OnPropertyChanged(nameof(Display));
+        });
+    }
+
+    /// <summary>当前是否为自定义档（顶栏选择器据此标出「自定义范围」入口）。</summary>
     public bool IsCustomRange => _timeRange.IsCustom;
 
     /// <summary>Agent 筛选。默认所有 Agent（不过滤）。</summary>

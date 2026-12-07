@@ -48,7 +48,7 @@ public class FilterStateServiceTests
     }
 
     [AvaloniaFact]
-    public void Custom_date_change_notifies_for_query_reload()
+    public void Custom_date_change_notifies_but_is_not_a_query_dimension()
     {
         var filters = new FilterStateService();
         var raised = new List<string?>();
@@ -57,6 +57,43 @@ public class FilterStateServiceTests
         filters.CustomFromDate = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
 
         Assert.Contains(nameof(FilterStateService.CustomFromDate), raised);
+        // 日期单改不再是查询信号：选择器的「应用」走 ApplyCustomRange 原子提交。
+        Assert.DoesNotContain(raised, p => FilterStateService.AffectsQueries(p));
+    }
+
+    [AvaloniaFact]
+    public void ApplyCustomRange_writes_both_ends_and_emits_one_query_signal()
+    {
+        var filters = new FilterStateService();
+        var raised = new List<string?>();
+        filters.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        var from = new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero);
+        var to = new DateTimeOffset(2026, 2, 8, 0, 0, 0, TimeSpan.Zero);
+        filters.ApplyCustomRange(from, to);
+
+        Assert.Equal(from, filters.CustomFromDate);
+        Assert.Equal(to, filters.CustomToDate);
+        Assert.True(filters.IsCustomRange);
+        // 两端 + 档位一次写入，页面只收到一个查询信号（TimeRange）——不再「改一端查一次」。
+        Assert.Single(raised, p => FilterStateService.AffectsQueries(p));
+        Assert.Contains(nameof(FilterStateService.TimeRange), raised);
+    }
+
+    [AvaloniaFact]
+    public void Custom_date_change_while_custom_active_emits_one_query_signal()
+    {
+        var filters = new FilterStateService();
+        filters.ApplyCustomRange(
+            new DateTimeOffset(2026, 2, 1, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2026, 2, 8, 0, 0, 0, TimeSpan.Zero));
+
+        var raised = new List<string?>();
+        filters.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        filters.CustomToDate = new DateTimeOffset(2026, 2, 9, 0, 0, 0, TimeSpan.Zero);
+
+        Assert.Single(raised, p => FilterStateService.AffectsQueries(p));
+        Assert.Contains(nameof(FilterStateService.TimeRange), raised);
     }
 
     [AvaloniaFact]

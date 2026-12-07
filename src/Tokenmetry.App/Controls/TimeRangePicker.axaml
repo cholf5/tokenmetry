@@ -5,10 +5,13 @@
              xmlns:svc="using:Tokenmetry.App.Services"
              x:Class="Tokenmetry.App.Controls.TimeRangePicker"
              x:DataType="vm:TimeRangePickerViewModel">
-    <!-- D-020 顶栏时间范围选择器：当前档名 DropDownButton + Flyout 弹层（内置档 → 自定义日期 → 我的预设）。
-         选择面只负责选：用户预设排在内置档之后，用第一行顶部的分隔线 + 小标题分区；
-         删除/编辑/新建全部收进底部「管理预设…」打开的独立管理弹窗（TimePresetManagerDialog）。
-         旧版把管理表单塞进弹层，预设被内置档推到折叠线以下，管理区又不可选，导致“只有第一个预设能用”。 -->
+    <!-- D-020 顶栏时间范围选择器：当前档名 DropDownButton + Flyout 弹层。
+         两个状态共用一个弹层：
+         ① 档位清单（内置档 → 我的预设 → 「自定义范围…」入口 → 管理预设）；
+         ② 自定义范围 drill-in 面板（可输入起止日期 + 单月范围日历 + 应用/取消）。
+         自定义档不再混在可选中清单里：点入口只进面板，草稿改完点「应用」才切档并查一次；
+         返回/取消/点层外都丢弃草稿、不改筛选——旧版选「自定义」哨兵立即切档、之后每改一个
+         DatePicker 都全页重查的抖动由此消失。 -->
     <DropDownButton x:Name="RangeButton"
                     Classes="time-range-trigger"
                     MinWidth="124"
@@ -18,60 +21,158 @@
                    MaxWidth="150"
                    TextTrimming="CharacterEllipsis"/>
         <DropDownButton.Flyout>
-            <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="time-range-flyout">
-                <StackPanel Spacing="8">
-                    <!-- 档位清单（内置 + 自定义哨兵 → 我的预设；选中即查，自定义档保持弹层开）。
-                         预设仍在同一可选中清单里，第一行用分隔线 + 小标题分区，而不是另起一个不可点的管理列表。 -->
-                    <ListBox Classes="time-range-list"
-                             ItemsSource="{Binding FilterState.TimeRangeOptions}"
-                             SelectedItem="{Binding FilterState.TimeRange, Mode=TwoWay}"
-                             SelectionChanged="OnRangeSelectionChanged">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="svc:TimeRangeOption">
-                                <StackPanel Spacing="1">
-                                    <!-- 用户预设的第一行顶部画分隔线 + 「我的预设」小标题；
-                                         其余行不占位。分隔线仍留在同一个可选中清单里，不引入第二个列表。 -->
-                                    <StackPanel IsVisible="{Binding ShowPresetHeader}" Spacing="4" Margin="0,2,0,4">
-                                        <Border Height="1" Background="{DynamicResource AppLineBrush}"
-                                                Margin="0,0,0,4"/>
+            <Flyout Placement="BottomEdgeAlignedLeft"
+                    FlyoutPresenterClasses="time-range-flyout"
+                    Opened="OnFlyoutOpened"
+                    Closed="OnFlyoutClosed">
+                <Panel>
+                    <!-- ── 状态 ①：档位清单 ── -->
+                    <StackPanel Spacing="8" IsVisible="{Binding !IsCustomPanelOpen}">
+                        <ListBox Classes="time-range-list"
+                                 ItemsSource="{Binding PresetOptions}"
+                                 SelectedItem="{Binding SelectedPreset, Mode=TwoWay}"
+                                 SelectionChanged="OnRangeSelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="svc:TimeRangeOption">
+                                    <StackPanel Spacing="1">
+                                        <!-- 用户预设的第一行顶部画分隔线 + 「我的预设」小标题；
+                                             其余行不占位。分隔线仍留在同一个可选中清单里，不引入第二个列表。 -->
+                                        <StackPanel IsVisible="{Binding ShowPresetHeader}" Spacing="4" Margin="0,2,0,4">
+                                            <Border Height="1" Background="{DynamicResource AppLineBrush}"
+                                                    Margin="0,0,0,4"/>
+                                            <TextBlock Classes="page-subtitle"
+                                                       Text="{Binding TimeRangePresetsSection, Source={x:Static loc:Translations.Instance}}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                        <!-- 只有用户命名过的预设才显示自动范围副行；内置档保持单行。 -->
                                         <TextBlock Classes="page-subtitle"
-                                                   Text="{Binding TimeRangePresetsSection, Source={x:Static loc:Translations.Instance}}"/>
+                                                   Text="{Binding AutoLabel}"
+                                                   IsVisible="{Binding HasUserName}"
+                                                   TextTrimming="CharacterEllipsis"/>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                                    <!-- 只有用户命名过的预设才显示自动范围副行；内置档保持单行。 -->
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <!-- 自定义档的独立入口：点进去是 drill-in 面板，不直接切档。
+                             生效时高亮并显示当前区间，和档位清单区分开。 -->
+                        <Border Classes="time-range-divider"/>
+                        <Button x:Name="CustomRangeButton"
+                                Classes="time-range-custom-entry"
+                                Classes.active="{Binding IsCustomActive}"
+                                Command="{Binding OpenCustomPanelCommand}">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="{Binding TimeRangeCustomEntry, Source={x:Static loc:Translations.Instance}}"
+                                               TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Classes="page-subtitle"
-                                               Text="{Binding AutoLabel}"
-                                               IsVisible="{Binding HasUserName}"
+                                               Text="{Binding CustomEntrySummary}"
+                                               IsVisible="{Binding HasCustomEntrySummary}"
                                                TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                                <TextBlock Grid.Column="1"
+                                           Text="›"
+                                           FontSize="18"
+                                           VerticalAlignment="Center"
+                                           IsHitTestVisible="False"/>
+                            </Grid>
+                        </Button>
 
-                    <!-- 自定义日期（仅自定义档显示）：收在弹层内，顶栏不再挂 DatePicker -->
-                    <StackPanel IsVisible="{Binding FilterState.IsCustomRange}" Spacing="6">
-                        <Border Classes="time-range-divider"/>
-                        <TextBlock Classes="page-subtitle"
-                                   Text="{Binding TimeRangeCustomDates, Source={x:Static loc:Translations.Instance}}"/>
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <DatePicker MinWidth="118"
-                                        SelectedDate="{Binding FilterState.CustomFromDate, Mode=TwoWay}"/>
-                            <TextBlock Text="–" VerticalAlignment="Center"
-                                       Foreground="{DynamicResource AppMutedTextBrush}"/>
-                            <DatePicker MinWidth="118"
-                                        SelectedDate="{Binding FilterState.CustomToDate, Mode=TwoWay}"/>
+                        <!-- 管理入口：弹层只做选择，编辑/删除/新建在独立弹窗里（预设服务未注入时诚实隐藏）。 -->
+                        <StackPanel IsVisible="{Binding IsManageAvailable}" Spacing="6">
+                            <Border Classes="time-range-divider"/>
+                            <Button Classes="link-btn"
+                                    HorizontalAlignment="Right"
+                                    Content="{Binding TimePresetManage, Source={x:Static loc:Translations.Instance}}"
+                                    Click="OnManagePresetsClick"/>
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- 管理入口：弹层只做选择，编辑/删除/新建在独立弹窗里（预设服务未注入时诚实隐藏）。 -->
-                    <StackPanel IsVisible="{Binding IsManageAvailable}" Spacing="6">
-                        <Border Classes="time-range-divider"/>
-                        <Button Classes="link-btn"
-                                HorizontalAlignment="Right"
-                                Content="{Binding TimePresetManage, Source={x:Static loc:Translations.Instance}}"
-                                Click="OnManagePresetsClick"/>
+                    <!-- ── 状态 ②：自定义范围面板（drill-in）── -->
+                    <StackPanel x:Name="CustomPanel"
+                                Width="420"
+                                Spacing="10"
+                                IsVisible="{Binding IsCustomPanelOpen}"
+                                KeyDown="OnCustomPanelKeyDown">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Button x:Name="CustomBackButton"
+                                    Classes="link-btn"
+                                    Padding="4,2"
+                                    VerticalAlignment="Center"
+                                    Command="{Binding BackToPresetListCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Text="←"/>
+                                    <TextBlock Text="{Binding TimeRangeCustomBack, Source={x:Static loc:Translations.Instance}}"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Grid.Column="1"
+                                       Classes="panel-title"
+                                       VerticalAlignment="Center"
+                                       Text="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"/>
+                        </Grid>
+
+                        <!-- 草稿区间摘要：未选端显示 …，两端齐时附带天数 -->
+                        <TextBlock Classes="page-subtitle" Text="{Binding DraftSummary}"/>
+
+                        <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
+                            <StackPanel Spacing="4">
+                                <TextBlock Classes="setting-label"
+                                           Text="{Binding TimeRangeCustomFrom, Source={x:Static loc:Translations.Instance}}"/>
+                                <TextBox x:Name="CustomFromBox"
+                                         Text="{Binding DraftFromText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="yyyy-MM-dd"
+                                         AutomationProperties.Name="{Binding TimeRangeCustomFrom, Source={x:Static loc:Translations.Instance}}"
+                                         LostFocus="OnDraftFieldLostFocus"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1"
+                                       Text="–"
+                                       Margin="0,0,0,8"
+                                       VerticalAlignment="Bottom"
+                                       Foreground="{DynamicResource AppMutedTextBrush}"/>
+                            <StackPanel Grid.Column="2" Spacing="4">
+                                <TextBlock Classes="setting-label"
+                                           Text="{Binding TimeRangeCustomTo, Source={x:Static loc:Translations.Instance}}"/>
+                                <TextBox x:Name="CustomToBox"
+                                         Text="{Binding DraftToText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         PlaceholderText="yyyy-MM-dd"
+                                         AutomationProperties.Name="{Binding TimeRangeCustomTo, Source={x:Static loc:Translations.Instance}}"
+                                         LostFocus="OnDraftFieldLostFocus"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Classes="setting-hint"
+                                   Text="{Binding TimeRangeCustomDateFormatHint, Source={x:Static loc:Translations.Instance}}"/>
+                        <TextBlock x:Name="CustomValidationText"
+                                   Classes="setting-hint"
+                                   Foreground="{DynamicResource AppAccentRedBrush}"
+                                   Text="{Binding ValidationMessage}"
+                                   IsVisible="{Binding HasValidationError}"/>
+
+                        <!-- Avalonia 12.2 原生范围选择：SingleRange + 点两下成段，不手绘日历格子。
+                             周锚点固定周一，与 D-020 相对档的周语义一致（不随宿主区域漂移）。 -->
+                        <Calendar x:Name="RangeCalendar"
+                                  HorizontalAlignment="Center"
+                                  FirstDayOfWeek="Monday"
+                                  SelectionMode="SingleRange"
+                                  AllowTapRangeSelection="True"
+                                  AutomationProperties.Name="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"
+                                  SelectedDatesChanged="OnCalendarDatesChanged"/>
+
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,2,0,0">
+                            <Button x:Name="CustomCancelButton"
+                                    Classes="link-btn"
+                                    HorizontalAlignment="Left"
+                                    Content="{Binding TimeRangeCustomCancel, Source={x:Static loc:Translations.Instance}}"
+                                    Click="OnCustomCancelClick"/>
+                            <Button x:Name="CustomApplyButton"
+                                    Grid.Column="1"
+                                    Classes="app-btn primary"
+                                    Content="{Binding TimeRangeCustomApply, Source={x:Static loc:Translations.Instance}}"
+                                    IsEnabled="{Binding CanApplyCustom}"
+                                    Click="OnCustomApplyClick"/>
+                        </Grid>
                     </StackPanel>
-                </StackPanel>
+                </Panel>
             </Flyout>
         </DropDownButton.Flyout>
     </DropDownButton>

@@ -872,11 +872,12 @@
 
     <!-- 顶栏时间范围选择器弹层（D-020）：FlyoutPresenter 不在控件逻辑树内（Popup 自成视觉根），
          样式必须放应用级。背景/描边/阴影走 Semi FlyoutPresenter 主题（同族弹层观感、明暗跟随），
-         仅收 padding 与定宽；档位清单行紧凑化（data-table 同款透明底 + 悬停令牌画刷）。 -->
+         仅收 padding 与定宽；档位清单行紧凑化（data-table 同款透明底 + 悬停令牌画刷）。
+         宽度上限要容下自定义范围面板（420 + 弹层 padding），清单态仍按内容保持窄。 -->
     <Style Selector="FlyoutPresenter.time-range-flyout">
         <Setter Property="Padding" Value="10"/>
         <Setter Property="MinWidth" Value="252"/>
-        <Setter Property="MaxWidth" Value="340"/>
+        <Setter Property="MaxWidth" Value="500"/>
         <Setter Property="MaxHeight" Value="660"/>
     </Style>
     <Style Selector="ListBox.time-range-list">
@@ -912,11 +913,47 @@
         <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
-    <!-- 弹层分区隔线（档位清单 | 自定义日期 | 管理入口）：1px 令牌画刷，不硬编码色值 -->
+    <!-- 弹层分区隔线（档位清单 | 自定义入口 | 管理入口）：1px 令牌画刷，不硬编码色值 -->
     <Style Selector="Border.time-range-divider">
         <Setter Property="Height" Value="1"/>
         <Setter Property="Background" Value="{DynamicResource AppLineBrush}"/>
         <Setter Property="Margin" Value="0,2"/>
+    </Style>
+
+    <!-- 自定义范围入口（档位清单底部）：外观与档位行一致，但它是「进入下一层」而不是选中项。
+         选中态（自定义档生效）复用导航 active 令牌；Semi 按钮模板在 hover/pressed 直写
+         ContentPresenter 背景，必须逐态钉住（同 app-btn / filter-chip 配方）。 -->
+    <Style Selector="Button.time-range-custom-entry">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Padding" Value="8,6"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+        <Setter Property="Foreground" Value="{DynamicResource SemiGrey9}"/>
+    </Style>
+    <Style Selector="Button.time-range-custom-entry /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.time-range-custom-entry:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavHoverBackgroundBrush}"/>
+    </Style>
+    <Style Selector="Button.time-range-custom-entry:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavHoverBackgroundBrush}"/>
+    </Style>
+    <Style Selector="Button.time-range-custom-entry.active">
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.time-range-custom-entry.active /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.time-range-custom-entry.active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
 
 </Styles>

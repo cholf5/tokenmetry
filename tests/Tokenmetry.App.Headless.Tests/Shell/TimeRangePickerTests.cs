@@ -1,8 +1,10 @@
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Tokenmetry.App.Controls;
 using Tokenmetry.App.Services;
@@ -13,9 +15,9 @@ using Xunit;
 namespace Tokenmetry.App.Headless.Tests.Shell;
 
 /// <summary>
-/// 顶栏时间范围选择器控件（D-020）的 headless 契约：Flyout 弹层真实打开、档位清单完整
-/// （内置 8 + 自定义哨兵，预设装载后计数联动）、选中常规档即收层、选中「自定义」档保持
-/// 弹层开（起止日期选择器就在弹层内，收掉便无从编辑——收口语义见 TimeRangePicker 注释）。
+/// 顶栏时间范围选择器控件（D-020）的 headless 契约：Flyout 弹层真实打开、档位清单不含
+/// 自定义哨兵（内置 8 + 预设，计数联动）、点「自定义范围…」进入 drill-in 面板而不是直接切档、
+/// 面板内输入/日历选择只改草稿、「应用」才切档并只触发一轮查询、取消/点层外丢弃草稿。
 /// </summary>
 public class TimeRangePickerTests
 {
@@ -48,59 +50,151 @@ public class TimeRangePickerTests
         return flyout;
     }
 
+    private static T Find<T>(Flyout flyout, string name) where T : Control =>
+        ((Control)flyout.Content!).GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+
+    private static ListBox FindList(Flyout flyout) =>
+        ((Control)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
+
     [AvaloniaFact]
-    public void Flyout_lists_full_option_set_and_selection_flows_to_filter_state()
+    public void Flyout_lists_builtins_without_custom_sentinel_and_selection_applies()
     {
-        var (window, picker, vm, filters) = CreateHost();
+        var (window, picker, _, filters) = CreateHost();
 
         var flyout = OpenFlyout(picker);
-        var listBox = ((StackPanel)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
+        var listBox = FindList(flyout);
 
-        // 预设服务装载后清单 = 内置 8 + 自定义哨兵（本用例未加预设）
-        Assert.Equal(9, listBox.ItemCount);
+        // 自定义档不再是可选中清单项：内置 8 项（本用例未加预设）
+        Assert.Equal(8, listBox.ItemCount);
+        Assert.DoesNotContain(listBox.Items.Cast<TimeRangeOption>(), o => o.IsCustom);
         Assert.Same(TimeRangeOption.Default, listBox.SelectedItem);
 
-        // 点选档位（经 ListBox 选中 → TwoWay 绑定回 FilterStateService）
         var item = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>
             c is ListBoxItem lbi && ((TimeRangeOption)lbi.DataContext!).Id == "ThisMonth"));
         item.IsSelected = true;
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         Assert.Equal("ThisMonth", filters.TimeRange.Id);
-        Assert.Equal("ThisMonth", vm.FilterState.TimeRange.Id);
+        Assert.False(flyout.IsOpen);
 
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]
-    public void Flyout_closes_on_regular_selection_but_stays_open_for_custom()
+    public void Custom_entry_opens_panel_without_switching_and_apply_commits_once()
     {
-        var (window, picker, _, filters) = CreateHost();
+        var (window, picker, vm, filters) = CreateHost();
 
         var flyout = OpenFlyout(picker);
-        var listBox = ((StackPanel)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
+        var customButton = Find<Button>(flyout, "CustomRangeButton");
+        customButton.Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        // 常规档：选中即收层（选项绑定同步传播，见 TimeRangePicker.OnRangeSelectionChanged）
-        var monthItem = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>
-            c is ListBoxItem lbi && ((TimeRangeOption)lbi.DataContext!).Id == "Last30Days"));
-        monthItem.IsSelected = true;
+        // drill-in：弹层保持开，但筛选还停在原档位——点入口不等于切换
+        Assert.True(flyout.IsOpen);
+        Assert.True(vm.IsCustomPanelOpen);
+        Assert.False(filters.IsCustomRange);
+        Assert.True(Find<StackPanel>(flyout, "CustomPanel").IsVisible);
+
+        var fromBox = Find<TextBox>(flyout, "CustomFromBox");
+        var toBox = Find<TextBox>(flyout, "CustomToBox");
+        fromBox.Text = "2026-02-01";
+        toBox.Text = "2026-02-08";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.True(vm.CanApplyCustom);
+
+        var querySignals = 0;
+        filters.PropertyChanged += (_, e) =>
+        {
+            if (FilterStateService.AffectsQueries(e.PropertyName))
+            {
+                querySignals++;
+            }
+        };
+
+        Find<Button>(flyout, "CustomApplyButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(1, querySignals);
+        Assert.True(filters.IsCustomRange);
+        Assert.Equal(new DateOnly(2026, 2, 1), DateOnly.FromDateTime(filters.CustomFromDate!.Value.Date));
+        Assert.Equal(new DateOnly(2026, 2, 8), DateOnly.FromDateTime(filters.CustomToDate!.Value.Date));
+        Assert.False(flyout.IsOpen);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void Reversed_dates_show_validation_and_block_apply()
+    {
+        var (window, picker, vm, filters) = CreateHost();
+
+        var flyout = OpenFlyout(picker);
+        Find<Button>(flyout, "CustomRangeButton").Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Find<TextBox>(flyout, "CustomFromBox").Text = "2026-12-10";
+        Find<TextBox>(flyout, "CustomToBox").Text = "2026-12-01";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.CanApplyCustom);
+        Assert.False(vm.TryApplyCustom());
+        Assert.True(vm.HasValidationError);
+        Assert.True(Find<TextBlock>(flyout, "CustomValidationText").IsVisible);
+        Assert.False(filters.IsCustomRange);
+        Assert.True(flyout.IsOpen);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void Cancel_discards_draft_and_reopening_shows_list_again()
+    {
+        var (window, picker, vm, filters) = CreateHost();
+
+        var flyout = OpenFlyout(picker);
+        Find<Button>(flyout, "CustomRangeButton").Command!.Execute(null);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Find<TextBox>(flyout, "CustomFromBox").Text = "2026-02-01";
+        Find<TextBox>(flyout, "CustomToBox").Text = "2026-02-08";
+
+        Find<Button>(flyout, "CustomCancelButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         Assert.False(flyout.IsOpen);
+        Assert.False(filters.IsCustomRange);
+        Assert.False(vm.IsCustomPanelOpen);
 
-        // 自定义档：弹层保持开——起止日期选择器在弹层内，收掉便无从编辑
         var flyout2 = OpenFlyout(picker);
-        var listBox2 = ((StackPanel)flyout2.Content!).GetVisualDescendants().OfType<ListBox>().Single();
-        var customItem = Assert.IsType<ListBoxItem>(listBox2.GetRealizedContainers().First(c =>
-            c is ListBoxItem lbi && ((TimeRangeOption)lbi.DataContext!).Id == "Custom"));
-        customItem.IsSelected = true;
+        Assert.False(vm.IsCustomPanelOpen);
+        Assert.True(FindList(flyout2).IsVisible);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaFact]
+    public void Calendar_range_selection_updates_draft_texts()
+    {
+        var (window, picker, vm, filters) = CreateHost();
+
+        var flyout = OpenFlyout(picker);
+        Find<Button>(flyout, "CustomRangeButton").Command!.Execute(null);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        Assert.True(flyout2.IsOpen);
-        Assert.True(filters.IsCustomRange);
-        // 自定义日期区（两个 DatePicker）已在弹层内容树中可见
-        Assert.Equal(2, ((StackPanel)flyout2.Content!).GetVisualDescendants().OfType<DatePicker>().Count());
+        var calendar = Find<Calendar>(flyout, "RangeCalendar");
+        calendar.SelectedDates.AddRange(new DateTime(2026, 2, 1), new DateTime(2026, 2, 8));
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(new DateTime(2026, 2, 1), vm.DraftFromDate);
+        Assert.Equal(new DateTime(2026, 2, 8), vm.DraftToDate);
+        Assert.Equal("2026-02-01", Find<TextBox>(flyout, "CustomFromBox").Text);
+        Assert.Equal("2026-02-08", Find<TextBox>(flyout, "CustomToBox").Text);
+        Assert.False(filters.IsCustomRange); // 草稿未应用
 
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -123,21 +217,18 @@ public class TimeRangePickerTests
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
         var flyout = OpenFlyout(picker);
-        var listBox = ((StackPanel)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
+        var listBox = FindList(flyout);
 
-        // 内置 8 → 自定义哨兵 → 用户预设：预设仍与内置档同处一个可选中清单，只是用第一行顶部的
-        // 分隔线 + 小标题分区；不再另起一个不可点的管理列表
-        Assert.Equal(8 + 1 + 2, listBox.ItemCount);
+        // 内置 8 → 用户预设（自定义入口是列表下方的按钮，不占清单项）
+        Assert.Equal(8 + 2, listBox.ItemCount);
         var options = listBox.Items.Cast<TimeRangeOption>().ToList();
         Assert.False(options[0].IsPreset);
-        Assert.Same(TimeRangeOption.Custom, options[8]);
+        Assert.True(options[8].IsPreset);
         Assert.True(options[9].IsPreset);
-        Assert.True(options[10].IsPreset);
-        Assert.Equal("冲刺", options[9].Label);
-        Assert.True(options[9].ShowPresetHeader);
-        Assert.False(options[10].ShowPresetHeader);
+        Assert.Equal("冲刺", options[8].Label);
+        Assert.True(options[8].ShowPresetHeader);
+        Assert.False(options[9].ShowPresetHeader);
 
-        // 第二个预设可直接选中并生效（旧版只能在不可点的管理区里看到它）
         var weekItem = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>
             c is ListBoxItem item && ((TimeRangeOption)item.DataContext!).Id == weekId));
         weekItem.IsSelected = true;
