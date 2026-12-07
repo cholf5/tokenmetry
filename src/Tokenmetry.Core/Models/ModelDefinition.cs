@@ -148,8 +148,16 @@ public sealed class ModelDefinition
         };
     }
 
-    /// <summary>从导入层价格条目建条目（快照 / models.dev 同源）：ID 取 <see cref="ModelId.Normalize"/> 后的模型 id。</summary>
-    public static ModelDefinition FromPriceEntry(ModelPriceEntry entry, ModelDefinitionOrigin origin, string? sourceKey)
+    /// <summary>
+    /// 从导入层价格条目建条目（快照 / models.dev 同源）：ID 取 <see cref="ModelId.Normalize"/> 后的模型 id。
+    /// <paramref name="includePrice"/> = false 时只取身份与元数据，不携带价格（<see cref="HasPrice"/> = false）——
+    /// 供"目录可见但不在官方价目录"的远程模型使用：可被搜索 / 映射，绝不参与计价。
+    /// </summary>
+    public static ModelDefinition FromPriceEntry(
+        ModelPriceEntry entry,
+        ModelDefinitionOrigin origin,
+        string? sourceKey,
+        bool includePrice = true)
     {
         return new ModelDefinition
         {
@@ -158,17 +166,18 @@ public sealed class ModelDefinition
             DisplayName = entry.DisplayName,
             SourceKey = sourceKey ?? $"{entry.Provider}/{entry.ModelId}",
             Origin = origin,
-            HasPrice = true,
-            InputPerMillion = entry.InputPerMillion,
-            OutputPerMillion = entry.OutputPerMillion,
-            CacheWritePerMillion = entry.CacheWritePerMillion,
-            CacheReadPerMillion = entry.CacheReadPerMillion,
-            LongContextThreshold = entry.LongContextThreshold,
-            InputAboveThresholdPerMillion = entry.InputAboveThresholdPerMillion,
-            OutputAboveThresholdPerMillion = entry.OutputAboveThresholdPerMillion,
-            CacheWriteAboveThresholdPerMillion = entry.CacheWriteAboveThresholdPerMillion,
-            CacheReadAboveThresholdPerMillion = entry.CacheReadAboveThresholdPerMillion,
-            MatchPattern = entry.MatchPattern,
+            HasPrice = includePrice,
+            InputPerMillion = includePrice ? entry.InputPerMillion : 0m,
+            OutputPerMillion = includePrice ? entry.OutputPerMillion : 0m,
+            CacheWritePerMillion = includePrice ? entry.CacheWritePerMillion : 0m,
+            CacheReadPerMillion = includePrice ? entry.CacheReadPerMillion : 0m,
+            LongContextThreshold = includePrice ? entry.LongContextThreshold : null,
+            InputAboveThresholdPerMillion = includePrice ? entry.InputAboveThresholdPerMillion : null,
+            OutputAboveThresholdPerMillion = includePrice ? entry.OutputAboveThresholdPerMillion : null,
+            CacheWriteAboveThresholdPerMillion = includePrice ? entry.CacheWriteAboveThresholdPerMillion : null,
+            CacheReadAboveThresholdPerMillion = includePrice ? entry.CacheReadAboveThresholdPerMillion : null,
+            // 家族模式只属于官方导入条目：无价目录条目绝不能凭包含匹配把别的名字吸过来。
+            MatchPattern = includePrice ? entry.MatchPattern : null,
         };
     }
 }

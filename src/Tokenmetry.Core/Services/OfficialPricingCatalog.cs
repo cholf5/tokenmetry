@@ -15,7 +15,9 @@ namespace Tokenmetry.Core.Services;
 /// </summary>
 public static class OfficialPricingCatalog
 {
-    /// <summary>厂商 → 官方店面（models.dev 线上 ID）；列表顺序即海外优先偏好序，越前越优先。</summary>
+    /// <summary>厂商 → 官方店面（models.dev 线上 ID）；列表顺序即海外优先偏好序，越前越优先。
+    /// MiniMax 于 2026-12-07 增补（models.dev 有 <c>minimax</c> / <c>minimax-cn</c> 官方店；
+    /// coding-plan 店不收录，避免套餐边际价的零价条目进官方目录）。</summary>
     private static readonly IReadOnlyDictionary<string, string[]> VendorStorefronts = new Dictionary<string, string[]>
     {
         ["anthropic"] = ["anthropic"],
@@ -26,6 +28,7 @@ public static class OfficialPricingCatalog
         ["moonshot"] = ["moonshotai"],
         ["alibaba"] = ["alibaba", "alibaba-cn"],
         ["xai"] = ["xai"],
+        ["minimax"] = ["minimax", "minimax-cn"],
     };
 
     /// <summary>厂商 → 持有模型的归一化名前缀（家族归属表）；未覆盖的家族不进官方目录（如实 Missing，用户映射）。</summary>
@@ -39,6 +42,7 @@ public static class OfficialPricingCatalog
         ["moonshot"] = ["kimi"],
         ["alibaba"] = ["qwen", "qvq"],
         ["xai"] = ["grok"],
+        ["minimax"] = ["minimax", "abab"],
     };
 
     /// <summary>店面 ID → (厂商, 厂商内偏好序)。家族前缀跨厂商不相交，同键经家族过滤后至多一个厂商存活，

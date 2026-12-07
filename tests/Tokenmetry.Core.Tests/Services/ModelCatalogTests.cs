@@ -238,6 +238,64 @@ public class ModelCatalogTests
     }
 
     [Fact]
+    public void UnpricedRemoteModelEntersDefinitionsButNotPricingLayer()
+    {
+        // P-002 回归：官方价目录之外的模型（MiniMax/Mistral/Groq/OpenRouter 等）仍要能在目录里
+        // 搜到；它只带身份与元数据，不带价，也绝不进计价远程层。
+        var remote = new FakeRemoteSource
+        {
+            Current = Remote(Entry("openrouter", "mistral-large-3", 2m, 6m)),
+        };
+        var catalog = new ModelCatalog(remote);
+
+        var definition = catalog.FindById("mistral-large-3");
+
+        definition.Should().NotBeNull();
+        definition!.Origin.Should().Be(ModelDefinitionOrigin.Remote);
+        definition.Vendor.Should().Be("openrouter");
+        definition.HasPrice.Should().BeFalse("非官方价目录条目只做目录可见性");
+        catalog.RemoteEntries.Should().BeEmpty("计价远程层仍只收官方价投影");
+    }
+
+    [Fact]
+    public void OfficialRemoteDefinitionWinsOverThirdPartyDuplicateKey()
+    {
+        var remote = new FakeRemoteSource
+        {
+            Current = Remote(
+                Entry("scnet-token-plan", "GLM-5.3", 0m, 0m),
+                Entry("zai", "glm-5.3", 1.4m, 4.4m)),
+        };
+        var catalog = new ModelCatalog(remote);
+
+        var definition = catalog.FindById("glm-5-3");
+
+        definition!.Vendor.Should().Be("zai");
+        definition.HasPrice.Should().BeTrue();
+        definition.InputPerMillion.Should().Be(1.4m);
+    }
+
+    [Fact]
+    public void MiniMaxOfficialModelsArePricedInCatalog()
+    {
+        var remote = new FakeRemoteSource
+        {
+            Current = Remote(
+                Entry("minimax-cn", "MiniMax-M2.5", 0.3m, 1.2m),
+                Entry("minimax", "MiniMax-M2.5", 0.3m, 1.2m)),
+        };
+        var catalog = new ModelCatalog(remote);
+
+        var definition = catalog.FindById("minimax-m2-5");
+
+        definition.Should().NotBeNull();
+        definition!.HasPrice.Should().BeTrue();
+        definition.Vendor.Should().Be("minimax", "海外店优先于 minimax-cn");
+        definition.InputPerMillion.Should().Be(0.3m);
+        catalog.RemoteEntries.Should().ContainSingle(entry => entry.ModelId == "MiniMax-M2.5");
+    }
+
+    [Fact]
     public void RemoteOverrideKeepsSnapshotFamilyPattern()
     {
         // 家族匹配规则只在快照的 "match" 字段上：远程按 ID 覆盖价格时必须把它带过来，

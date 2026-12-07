@@ -86,6 +86,19 @@ public class PricingEngineOfficialCatalogTests
                 }
               }
             }
+          },
+          "minimax": {
+            "id": "minimax",
+            "models": {
+              "MiniMax-M2.5": {
+                "id": "MiniMax-M2.5",
+                "cost": {
+                  "input": 0.3,
+                  "output": 1.2,
+                  "cache_read": 0.03
+                }
+              }
+            }
           }
         }
         """;
@@ -144,6 +157,17 @@ public class PricingEngineOfficialCatalogTests
 
         result.MatchedKey.Should().Be("zai/glm-5.3-flash");
         result.CostUsd.Should().BeApproximately(0.68m, 0.0001m);
+    }
+
+    [Fact]
+    public void Minimax_official_model_is_priced_from_its_own_storefront()
+    {
+        var engine = EngineWithRemote(IncidentShapedJson);
+
+        var result = engine.PriceTokens("MiniMax-M2.5", Tokens(1_000_000, 0, 0));
+
+        result.MatchedKey.Should().Be("minimax/MiniMax-M2.5");
+        result.CostUsd.Should().BeApproximately(0.3m, 0.0001m);
     }
 
     private static PricingEngine EngineWithRemote(string json)

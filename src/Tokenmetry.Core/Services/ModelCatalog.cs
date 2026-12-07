@@ -86,7 +86,8 @@ public sealed class ModelCatalog : IModelNameResolver
     /// </summary>
     public IReadOnlyList<ScopedUserPrice> ScopedUserEntries => _state.ScopedUserEntries;
 
-    /// <summary>models.dev 远程条目（计价第二档）。</summary>
+    /// <summary>官方价目录内的 models.dev 远程条目（计价第二档）；非官方价模型只进
+    /// <see cref="Definitions"/>（无价），不进计价层。</summary>
     public IReadOnlyList<ModelPriceEntry> RemoteEntries
     {
         get
@@ -330,11 +331,14 @@ public sealed class ModelCatalog : IModelNameResolver
     private State Build()
     {
         var remote = _remoteSource?.Current;
-        // P-001：远程条目先经官方目录投影（白名单厂商 + 家族归属 + 海外店优先 + 归一键去重）——
-        // 远程层只承认官方价，第三方/套餐条目从此不在目录内，同名压价（2026-10-21 事故）结构性不可能。
-        IReadOnlyList<ModelPriceEntry> remoteEntries = remote is null
+        IReadOnlyList<ModelPriceEntry> allRemoteEntries = remote?.Entries ?? [];
+        // P-001：远程「计价」条目先经官方目录投影（白名单厂商 + 家族归属 + 海外店优先 + 归一键去重）——
+        // 计价层只承认官方价，第三方/套餐条目不参与计价，同名压价（2026-10-21 事故）结构性不可能。
+        // 投影只约束计价层：Definitions 仍收全量远程条目的身份（无价），否则非白名单厂商
+        // （MiniMax 等）会连模型目录 / 搜索 / 计价器下拉都搜不到——无价 ≠ 不存在。
+        IReadOnlyList<ModelPriceEntry> officialRemoteEntries = remote is null
             ? []
-            : OfficialPricingCatalog.Project(remote.Entries);
+            : OfficialPricingCatalog.Project(allRemoteEntries);
         var byId = new Dictionary<string, ModelDefinition>(StringComparer.OrdinalIgnoreCase);
 
         // 第一层：内置快照。
@@ -347,8 +351,9 @@ public sealed class ModelCatalog : IModelNameResolver
             }
         }
 
-        // 第二层：远程（按 ID 覆盖价格 / 显示名，但保留快照的家族匹配规则——那是历史名命中的唯一依据）。
-        foreach (var entry in remoteEntries)
+        // 第二层：官方价目录内的远程条目（按 ID 覆盖价格 / 显示名，但保留快照的家族匹配规则——
+        // 那是历史名命中的唯一依据）。
+        foreach (var entry in officialRemoteEntries)
         {
             var definition = ModelDefinition.FromPriceEntry(entry, ModelDefinitionOrigin.Remote, sourceKey: null);
             if (definition.Id.Length == 0)
@@ -362,6 +367,17 @@ public sealed class ModelCatalog : IModelNameResolver
             }
 
             byId[definition.Id] = definition;
+        }
+
+        // 第二层补：官方价目录之外的远程模型只进身份表（无价），供目录搜索 / 别名 / 计价器选择；
+        // 同键多来源时优先 provider 与模型前缀一致的条目（官方店优先于中转站同名条目），保证刷新确定性。
+        foreach (var (id, entry) in SelectUnpricedRemoteEntries(allRemoteEntries, byId))
+        {
+            byId[id] = ModelDefinition.FromPriceEntry(
+                entry,
+                ModelDefinitionOrigin.Remote,
+                sourceKey: null,
+                includePrice: false);
         }
 
         // 第三层：用户条目（逐字段覆盖；ID 不在导入层即用户自建条目）。
@@ -402,7 +418,7 @@ public sealed class ModelCatalog : IModelNameResolver
             }
         }
 
-        foreach (var entry in _snapshotEntries.Concat(remoteEntries))
+        foreach (var entry in _snapshotEntries.Concat(allRemoteEntries))
         {
             if (byId.TryGetValue(ModelId.Normalize(entry.ModelId), out var definition))
             {
@@ -422,7 +438,62 @@ public sealed class ModelCatalog : IModelNameResolver
             .Select(entry => entry!)
             .ToList();
 
-        return new State(definitions, lookup, userEntries, scopedUserEntries, remoteEntries.ToList(), _snapshotEntries, remote);
+        return new State(definitions, lookup, userEntries, scopedUserEntries, officialRemoteEntries.ToList(), _snapshotEntries, remote);
+    }
+
+    /// <summary>
+    /// 从全量远程条目里挑出「官方价目录与导入层都没有」的模型，每个归一键一条：只进目录身份表
+    /// （<see cref="ModelDefinitionOrigin.Remote"/> + 无价），不进计价层。同键多来源时优先
+    /// provider 与模型名前缀一致的条目（官方店优先于中转站同名条目），再按 provider / 原始 ID
+    /// 序数取先者——结果与输入顺序无关。
+    /// </summary>
+    private static IEnumerable<(string Id, ModelPriceEntry Entry)> SelectUnpricedRemoteEntries(
+        IReadOnlyList<ModelPriceEntry> remoteEntries,
+        IReadOnlyDictionary<string, ModelDefinition> knownDefinitions)
+    {
+        var chosen = new Dictionary<string, ModelPriceEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in remoteEntries)
+        {
+            var id = ModelId.Normalize(entry.ModelId);
+            if (id.Length == 0 || knownDefinitions.ContainsKey(id))
+            {
+                continue;
+            }
+
+            if (!chosen.TryGetValue(id, out var current) || PreferUnpricedEntry(entry, current, id))
+            {
+                chosen[id] = entry;
+            }
+        }
+
+        return chosen
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => (pair.Key, pair.Value));
+    }
+
+    private static bool PreferUnpricedEntry(ModelPriceEntry candidate, ModelPriceEntry current, string id)
+    {
+        var candidateAligned = ProviderMatchesModelPrefix(candidate.Provider, id);
+        var currentAligned = ProviderMatchesModelPrefix(current.Provider, id);
+        if (candidateAligned != currentAligned)
+        {
+            return candidateAligned;
+        }
+
+        var providerOrder = string.Compare(candidate.Provider, current.Provider, StringComparison.Ordinal);
+        return providerOrder != 0
+            ? providerOrder < 0
+            : string.Compare(candidate.ModelId, current.ModelId, StringComparison.Ordinal) < 0;
+    }
+
+    /// <summary>provider 是否是模型名前缀的来源（<c>minimax</c> 对 <c>minimax-m2-5</c>）——
+    /// 用来在同键多来源里优先官方店、而不是任意中转站。</summary>
+    private static bool ProviderMatchesModelPrefix(string? provider, string id)
+    {
+        var value = provider?.Trim().ToLowerInvariant();
+        return !string.IsNullOrEmpty(value)
+               && (string.Equals(id, value, StringComparison.Ordinal)
+                   || id.StartsWith(value + "-", StringComparison.Ordinal));
     }
 
     private static ModelDefinition CloneWithMatchPattern(ModelDefinition definition, string pattern)

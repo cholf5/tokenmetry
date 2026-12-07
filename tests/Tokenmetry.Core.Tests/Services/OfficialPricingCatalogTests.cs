@@ -160,4 +160,31 @@ public class OfficialPricingCatalogTests
         projected.Should().ContainSingle();
         projected[0].InputPerMillion.Should().Be(0m);
     }
+
+    [Fact]
+    public void Minimax_official_storefront_is_projected_and_overseas_wins()
+    {
+        var projected = OfficialPricingCatalog.Project(
+        [
+            Entry("minimax-cn", "MiniMax-M2.5", 0.3m, 1.2m, 0.03m),
+            Entry("minimax", "MiniMax-M2.5", 0.3m, 1.2m, 0.03m),
+        ]);
+
+        var minimax = projected.Where(e => e.ModelId.Equals("MiniMax-M2.5", StringComparison.OrdinalIgnoreCase)).ToList();
+        minimax.Should().ContainSingle();
+        minimax[0].Provider.Should().Be("minimax", "海外店 minimax 优先于国内店 minimax-cn");
+        minimax[0].InputPerMillion.Should().Be(0.3m);
+    }
+
+    [Fact]
+    public void Minimax_coding_plan_storefront_is_not_official()
+    {
+        // coding-plan 店是套餐边际价（常见全零 / 非标准记法），与其它 coding-plan 店面同口径不收录。
+        var projected = OfficialPricingCatalog.Project(
+        [
+            Entry("minimax-coding-plan", "MiniMax-M2.5", 0m, 0m),
+        ]);
+
+        projected.Should().BeEmpty();
+    }
 }
