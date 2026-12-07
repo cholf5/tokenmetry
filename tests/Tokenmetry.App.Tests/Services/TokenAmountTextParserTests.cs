@@ -1,5 +1,6 @@
 namespace Tokenmetry.App.Tests.Services;
 
+using System.Globalization;
 using Tokenmetry.App.Services;
 
 /// <summary>
@@ -51,18 +52,19 @@ public class TokenAmountTextParserTests
     }
 
     [Theory]
-    [InlineData("80", 0.80)]
-    [InlineData("80%", 0.80)]
-    [InlineData("80.5％", 0.805)]
-    [InlineData("100", 1.0)]
-    [InlineData("0", 0.0)]
-    [InlineData("", 0.0)]   // 空 = 未填 = 无缓存命中，不算错
-    [InlineData("   ", 0.0)]
-    [InlineData("150", 1.0)] // 钳到 100%
-    public void TryParsePercent_reads_percent_scale(string text, double expectedFraction)
+    [InlineData("80", "0.80")]
+    [InlineData("80%", "0.80")]
+    [InlineData("80.5％", "0.805")]
+    [InlineData("100", "1.0")]
+    [InlineData("0", "0.0")]
+    [InlineData("", "0.0")]   // 空 = 未填 = 无缓存命中，不算错
+    [InlineData("   ", "0.0")]
+    [InlineData("150", "1.0")] // 钳到 100%
+    public void TryParsePercent_reads_percent_scale(string text, string expectedFraction)
     {
         TokenAmountTextParser.TryParsePercent(text, out var fraction).Should().BeTrue(text);
-        fraction.Should().Be((decimal)expectedFraction);
+        // 期望值走 invariant 十进制文本：InlineData 的 double 会在 .NET 11 起保留二进制残差。
+        fraction.Should().Be(decimal.Parse(expectedFraction, CultureInfo.InvariantCulture));
     }
 
     [Theory]
@@ -75,15 +77,15 @@ public class TokenAmountTextParserTests
     }
 
     [Theory]
-    [InlineData("20", 20.0)]
-    [InlineData("20%", 20.0)]
-    [InlineData("150", 150.0)] // 配比合计可以超 100（计算时按占比归一），不钳上限
-    [InlineData("1_2.5", 12.5)]
-    [InlineData("", 0.0)]
-    public void TryParseRatioPercent_keeps_raw_percent(string text, double expected)
+    [InlineData("20", "20.0")]
+    [InlineData("20%", "20.0")]
+    [InlineData("150", "150.0")] // 配比合计可以超 100（计算时按占比归一），不钳上限
+    [InlineData("1_2.5", "12.5")]
+    [InlineData("", "0.0")]
+    public void TryParseRatioPercent_keeps_raw_percent(string text, string expected)
     {
         TokenAmountTextParser.TryParseRatioPercent(text, out var percent).Should().BeTrue(text);
-        percent.Should().Be((decimal)expected);
+        percent.Should().Be(decimal.Parse(expected, CultureInfo.InvariantCulture));
     }
 
     [Theory]
@@ -96,13 +98,13 @@ public class TokenAmountTextParserTests
     }
 
     [Theory]
-    [InlineData("3", 3)]
-    [InlineData("0.15", 0.15)]
-    [InlineData(" 2.5 ", 2.5)]
-    public void TryParsePrice_accepts_plain_non_negative_decimal(string text, double expected)
+    [InlineData("3", "3")]
+    [InlineData("0.15", "0.15")]
+    [InlineData(" 2.5 ", "2.5")]
+    public void TryParsePrice_accepts_plain_non_negative_decimal(string text, string expected)
     {
         TokenAmountTextParser.TryParsePrice(text, out var price).Should().BeTrue(text);
-        price.Should().Be((decimal)expected);
+        price.Should().Be(decimal.Parse(expected, CultureInfo.InvariantCulture));
     }
 
     [Theory]

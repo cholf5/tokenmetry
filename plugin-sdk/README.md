@@ -6,7 +6,7 @@
 
 - 契约：`Tokenmetry.Plugin.Abstractions`（v1，程序集版本固定 `1.0.0.0`）
 - API 版本：`apiVersion = "1"`
-- 目标框架：`.NET 10`（`net10.0`）
+- 目标框架：`.NET 11`（`net11.0`）
 
 ## 获取方式
 
@@ -35,7 +35,7 @@ CI 会跑 `verify-contract`，比对包内 DLL 与当前源码的公开 API；�
 
 ## 平台要求
 
-- 构建插件需要 **.NET 10 SDK**；运行时插件由 Tokenmetry 的宿主进程（普通 CoreCLR，非 AOT）
+- 构建插件需要 **.NET 11 SDK**；运行时插件由 Tokenmetry 的宿主进程（普通 CoreCLR，非 AOT）
   加载，主应用本身仍是 AOT / single-file 发布。
 - 支持 Windows / macOS / Linux。**纯托管程序集最稳**；若插件带原生依赖，必须按 RID 打包并分别
   验证每个目标平台。校验器会提示原生依赖风险。
@@ -72,7 +72,7 @@ dotnet build
 ```bash
 dotnet build -c Release
 # 以 macOS / Linux 为例（在发布输出目录内；如有其他依赖 dll 一并列出）：
-cd bin/Release/net10.0
+cd bin/Release/net11.0
 zip -r ../../MyAgent.tkmplugin plugin.json icon.png MyAgent.dll MyAgent.deps.json
 ```
 
@@ -80,7 +80,7 @@ Windows PowerShell：
 
 ```powershell
 # 输出目录里的 Tokenmetry.Plugin.Abstractions.dll 必须排除（契约由宿主提供）
-Get-ChildItem bin\Release\net10.0 |
+Get-ChildItem bin\Release\net11.0 |
   Where-Object Name -ne 'Tokenmetry.Plugin.Abstractions.dll' |
   Compress-Archive -DestinationPath MyAgent.zip
 Rename-Item MyAgent.zip MyAgent.tkmplugin

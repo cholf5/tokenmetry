@@ -58,7 +58,7 @@ sudo env TOKENMETRY_RELAY_TOKEN=<换成你自己的长随机串> \
 
 ```bash
 scripts/deploy-relay.sh user@your-server                    # 自包含单文件（默认，远端零依赖）
-scripts/deploy-relay.sh user@your-server --mode framework   # 复用远端 ASP.NET Core Runtime 10
+scripts/deploy-relay.sh user@your-server --mode framework   # 复用远端 ASP.NET Core Runtime 11
 ```
 
 脚本在服务器上落了什么：系统用户 `tokenmetry`（nologin）；安装目录 `/opt/tokenmetry-relay`

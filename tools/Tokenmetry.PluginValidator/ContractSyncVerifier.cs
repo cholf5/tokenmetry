@@ -25,7 +25,7 @@ public sealed record ContractSyncReport(IReadOnlyList<string> Differences)
 public static class ContractSyncVerifier
 {
     /// <summary>契约 DLL 在包内的固定相对路径。</summary>
-    public const string PackageAssemblyPath = "lib/net10.0/Tokenmetry.Plugin.Abstractions.dll";
+    public const string PackageAssemblyPath = "lib/net11.0/Tokenmetry.Plugin.Abstractions.dll";
 
     private static readonly BindingFlags DeclaredPublic =
         BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;

@@ -4,7 +4,7 @@
        Avalonia 12.1.x 的 Avalonia.Headless.XUnit 基于 xunit v3（xunit.v3.extensibility.core 3.2.2），
        与现有 Tokenmetry.App.Tests 的 xunit 2.5.3 栈冲突；单独建 xunit v3 项目避免动现有测试栈。 -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>

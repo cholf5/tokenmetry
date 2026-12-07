@@ -1,5 +1,6 @@
 namespace Tokenmetry.Core.Tests.Services;
 
+using System.Globalization;
 using Tokenmetry.Core.Abstractions;
 using Tokenmetry.Core.Models;
 using Tokenmetry.Core.Services;
@@ -548,19 +549,20 @@ public class PricingEngineTests
     }
 
     [Theory]
-    [InlineData("gemini-4-argon", 2, 10, 0.1)]
-    [InlineData("gemini-3.1-flash-lite", 0.25, 1.5, 0.025)]
-    [InlineData("gpt-6.1-sol", 2, 10, 0.1)]
-    [InlineData("gpt-6.1-terra", 1, 5, 0.05)]
+    [InlineData("gemini-4-argon", "2", "10", "0.1")]
+    [InlineData("gemini-3.1-flash-lite", "0.25", "1.5", "0.025")]
+    [InlineData("gpt-6.1-sol", "2", "10", "0.1")]
+    [InlineData("gpt-6.1-terra", "1", "5", "0.05")]
     public void Snapshot_prices_models_added_with_the_20_0_45_sync(
-        string model, double input, double output, double cacheRead)
+        string model, string input, string output, string cacheRead)
     {
         var engine = new PricingEngine();
 
         engine.TryResolveModelPrice(model, out var resolved).Should().BeTrue($"{model} 应在内置快照里");
-        resolved.Entry.InputPerMillion.Should().Be((decimal)input);
-        resolved.Entry.OutputPerMillion.Should().Be((decimal)output);
-        resolved.Entry.CacheReadPerMillion.Should().Be((decimal)cacheRead);
+        // 期望值走 invariant 十进制文本：InlineData 的 double 会在 .NET 11 起保留二进制残差。
+        resolved.Entry.InputPerMillion.Should().Be(decimal.Parse(input, CultureInfo.InvariantCulture));
+        resolved.Entry.OutputPerMillion.Should().Be(decimal.Parse(output, CultureInfo.InvariantCulture));
+        resolved.Entry.CacheReadPerMillion.Should().Be(decimal.Parse(cacheRead, CultureInfo.InvariantCulture));
     }
 
     [Fact]

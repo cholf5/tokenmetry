@@ -194,12 +194,13 @@ public sealed class PiSessionParser
 
                 var rawModel = LenientJson.GetNonEmptyString(message, "model");
                 var displayModel = rawModel is null ? null : $"[{context.StoreName}] {rawModel}";
-                var displayCost = LenientJson.GetObject(usageElement2, "cost") is { } costObject
-                    ? LenientJson.GetF64(costObject, "total")
+                var storedCost = LenientJson.GetObject(usageElement2, "cost") is { } costObject
+                    ? LenientJson.GetDecimal(costObject, "total")
                     : null;
-                var storedCost = displayCost is { } cost && double.IsFinite(cost) && cost >= 0.0
-                    ? (decimal?)cost
-                    : null;
+                if (storedCost is < 0m)
+                {
+                    storedCost = null; // 负值交引擎重算（CLI auto 口径）
+                }
 
                 var record = new UsageRecord
                 {

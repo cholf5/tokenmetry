@@ -17,7 +17,7 @@ dotnet run --project tools/Tokenmetry.SmokeScan -- 3   # 采集管道真机冒�
 scripts/setup-git-hooks.sh             # 首次 clone / 换机器后运行一次，启用 .githooks（提交信息长度检查）
 ```
 
-.NET SDK 10（net10.0）。开发机可在 macOS / Windows / Linux 任意平台进行，发布目标是 Windows / macOS / Linux 三平台（发布流程见 `docs/release/`，注意该文档当前停留在 v0.1 时代、待重写）。
+.NET SDK 11（net11.0）。开发机可在 macOS / Windows / Linux 任意平台进行，发布目标是 Windows / macOS / Linux 三平台（发布流程见 `docs/release/`，注意该文档当前停留在 v0.1 时代、待重写）。
 
 ## 架构边界（三层，禁止反向依赖）
 

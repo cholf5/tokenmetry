@@ -135,7 +135,7 @@ xattr -cr /Applications/Tokenmetry.app
 Windows 会被 SmartScreen 拦一次（→「更多信息」→「仍要运行」）。两者的完整步骤见
 [已知限制](docs/release/known-limitations.md)第 9 条。
 
-**从源码运行**——需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)，且本机
+**从源码运行**——需要 [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)，且本机
 用过上表任一 Agent（有本地日志）：
 
 ```bash
@@ -192,7 +192,7 @@ dotnet build Tokenmetry.sln     # 构建
 dotnet test  Tokenmetry.sln     # 全部测试
 ```
 
-.NET 10 / C# / Avalonia 12；1,600+ 测试（xUnit + FluentAssertions），UI 层跑在 Avalonia Headless
+.NET 11 / C# / Avalonia 12；1,600+ 测试（xUnit + FluentAssertions），UI 层跑在 Avalonia Headless
 上，无需显示器。改解析、计价或聚合口径之前，先读
 [对账文档](docs/reconciliation/2026-10-11-reconciliation.md)——与 ccusage 的逐项对齐表在那里。
 

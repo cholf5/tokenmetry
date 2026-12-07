@@ -152,7 +152,7 @@ dotnet run --project tools/Tokenmetry.PluginValidator -- scan path/to/MyAgent.tk
 打包（在发布输出目录内，macOS / Linux）：
 
 ```bash
-cd bin/Release/net10.0
+cd bin/Release/net11.0
 zip -r ../../MyAgent.tkmplugin plugin.json icon.png MyAgent.dll MyAgent.deps.json
 ```
 
@@ -160,7 +160,7 @@ Windows PowerShell：
 
 ```powershell
 # 输出目录里的 Tokenmetry.Plugin.Abstractions.dll 必须排除（契约由宿主提供）
-Get-ChildItem bin\Release\net10.0 |
+Get-ChildItem bin\Release\net11.0 |
   Where-Object Name -ne 'Tokenmetry.Plugin.Abstractions.dll' |
   Compress-Archive -DestinationPath MyAgent.zip
 Rename-Item MyAgent.zip MyAgent.tkmplugin
@@ -173,7 +173,7 @@ Rename-Item MyAgent.zip MyAgent.tkmplugin
 
 ## 9. 平台要求
 
-- 构建需要 **.NET 10 SDK**；插件目标框架 `net10.0`。
+- 构建需要 **.NET 11 SDK**；插件目标框架 `net11.0`。
 - 宿主是普通 CoreCLR 进程，支持 Windows / macOS / Linux；主应用可以是 AOT 发布，不影响插件。
 - **纯托管程序集最稳**。若必须带原生依赖：按 RID 分别打包，并在每个目标平台用 `scan` 验证。
 - 校验器只读本地包与数据，不访问网络；作者环境不需要联网还原契约包（SDK 自带

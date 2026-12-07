@@ -59,7 +59,7 @@ permissions:
   contents: read
 
 env:
-  DOTNET_VERSION: "10.0.x"
+  DOTNET_VERSION: "11.0.x"
   APP_PROJECT: src/Tokenmetry.App/Tokenmetry.App.csproj
   RELAY_PROJECT: src/Tokenmetry.Relay/Tokenmetry.Relay.csproj
 
@@ -121,7 +121,7 @@ jobs:
       - name: Build validator and assert bundled plugin host
         run: |
           dotnet build tools/Tokenmetry.PluginValidator/Tokenmetry.PluginValidator.csproj -c Release
-          HOST_DIR="tools/Tokenmetry.PluginValidator/bin/Release/net10.0/plugin-host"
+          HOST_DIR="tools/Tokenmetry.PluginValidator/bin/Release/net11.0/plugin-host"
           for f in Tokenmetry.PluginHost.dll Tokenmetry.PluginHost.deps.json \
                    Tokenmetry.PluginHost.runtimeconfig.json Tokenmetry.Plugin.Abstractions.dll; do
             test -f "$HOST_DIR/$f" || {
@@ -133,7 +133,7 @@ jobs:
       # another. The check compares public APIs, not bytes (SDK/commit shifts
       # change PE bytes). On failure: scripts/pack-plugin-contract.sh, commit.
       - name: Verify plugin contract package is in sync
-        run: dotnet tools/Tokenmetry.PluginValidator/bin/Release/net10.0/Tokenmetry.PluginValidator.dll verify-contract
+        run: dotnet tools/Tokenmetry.PluginValidator/bin/Release/net11.0/Tokenmetry.PluginValidator.dll verify-contract
       # The relay ships as a Native AOT binary; reflection-based JSON only fails
       # at AOT runtime. IsAotCompatible keeps the analyzers on in normal builds,
       # and this PublishAot=true build (compile only) makes IL2026/IL3050 a CI

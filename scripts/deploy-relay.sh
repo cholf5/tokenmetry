@@ -8,7 +8,7 @@
 # Usage: scripts/deploy-relay.sh <user@host> [options]
 #   --mode self-contained|framework  发布模式：self-contained = 二进制自带 runtime，
 #                                    远端零依赖（默认）；framework = 复用远端
-#                                    ASP.NET Core Runtime 10，包小但远端须装 .NET
+#                                    ASP.NET Core Runtime 11，包小但远端须装 .NET
 #   --port N                         服务监听端口（默认 8080）
 #   --bind ADDR                      服务监听地址（默认 0.0.0.0；只供反代回源时用 127.0.0.1）
 #   --install-dir DIR                服务器上的安装目录（默认 /opt/tokenmetry-relay）
@@ -240,16 +240,16 @@ else
   [ "$ENV_KIND" = "hasenv" ] && ENV_EXISTS=true
 fi
 
-# framework 模式：远端须有 ASP.NET Core Runtime 10（Sdk.Web 依赖 Microsoft.AspNetCore.App）。
+# framework 模式：远端须有 ASP.NET Core Runtime 11（Sdk.Web 依赖 Microsoft.AspNetCore.App）。
 if [ "$MODE" = "framework" ] && [ "$DRY_RUN" = false ]; then
-  RT_CHECK='command -v dotnet >/dev/null 2>&1 && dotnet --list-runtimes 2>/dev/null | grep -q "^Microsoft\.AspNetCore\.App 10\." && echo OK || echo MISSING'
+  RT_CHECK='command -v dotnet >/dev/null 2>&1 && dotnet --list-runtimes 2>/dev/null | grep -q "^Microsoft\.AspNetCore\.App 11\." && echo OK || echo MISSING'
   if ! RT_OUT=$(remote "$RT_CHECK"); then
     die "ssh 连不上 ${TARGET}，无法核对远端 runtime"
   fi
   if [ "$RT_OUT" != "OK" ]; then
-    die "远端没有 ASP.NET Core Runtime 10（dotnet --list-runtimes 无 Microsoft.AspNetCore.App 10.*）。先在远端安装，或改用 --mode self-contained"
+    die "远端没有 ASP.NET Core Runtime 11（dotnet --list-runtimes 无 Microsoft.AspNetCore.App 11.*）。先在远端安装，或改用 --mode self-contained"
   fi
-  say "远端 ASP.NET Core Runtime 10 就绪"
+  say "远端 ASP.NET Core Runtime 11 就绪"
 fi
 
 # ---- 准备用户与目录 ----------------------------------------------------------

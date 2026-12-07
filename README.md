@@ -150,7 +150,7 @@ xattr -cr /Applications/Tokenmetry.app
 Windows is blocked once by SmartScreen (→ "More info" → "Run anyway"). Full steps for both:
 [known limitations](docs/release/known-limitations.md), item 9.
 
-**Run from source** — you need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+**Run from source** — you need the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0)
 and local logs from at least one agent in the table above:
 
 ```bash
@@ -216,7 +216,7 @@ dotnet build Tokenmetry.sln     # build
 dotnet test  Tokenmetry.sln     # all tests
 ```
 
-.NET 10 / C# / Avalonia 12; 1,600+ tests (xUnit + FluentAssertions), the UI layer running on
+.NET 11 / C# / Avalonia 12; 1,600+ tests (xUnit + FluentAssertions), the UI layer running on
 Avalonia Headless so no display is needed. Before changing parsing, pricing or aggregation
 semantics, read the
 [reconciliation doc](docs/reconciliation/2026-10-11-reconciliation.md) first — the item-by-item
