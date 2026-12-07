@@ -10,8 +10,14 @@ namespace Tokenmetry.Core.Models;
 /// </summary>
 public class RelativeRangePresetSetting
 {
+    /// <summary>用户可读名称长度上限（与 TimeRangePresetService 保存处、设置同步入口共用）。</summary>
+    public const int MaxNameLength = 24;
+
     /// <summary>稳定标识，格式 "preset:&lt;guid&gt;"（生成后不变，删除即消失）。</summary>
     public string Id { get; set; } = "";
+
+    /// <summary>用户可读名称（原样保存，不翻译）；null/空 = 使用 RelativeRangeSpec 的自动标签。</summary>
+    public string? Name { get; set; }
 
     /// <summary>词表种类（"RollingDays" / "SingleDay" / "Week" / "Month"）。</summary>
     public string Kind { get; set; } = "";

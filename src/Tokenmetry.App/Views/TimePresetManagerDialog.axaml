@@ -1,0 +1,138 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Tokenmetry.App.ViewModels"
+        xmlns:loc="using:Tokenmetry.App.Localization"
+        x:Class="Tokenmetry.App.Views.TimePresetManagerDialog"
+        x:DataType="vm:TimePresetManagerViewModel"
+        Title="{Binding TimePresetManagerTitle, Source={x:Static loc:Translations.Instance}}"
+        Width="640"
+        Height="540"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- 时间预设管理（B 方案）：左列表 + 右编辑表单。列表只定位，表单只编辑；
+         删除二次确认，不把垃圾桶图标铺在每一行上。颜色一律令牌，文案走 Translations。 -->
+    <Grid Margin="20" RowDefinitions="Auto,*,Auto">
+        <TextBlock Classes="panel-title"
+                   Text="{Binding TimePresetManagerTitle, Source={x:Static loc:Translations.Instance}}"/>
+
+        <Grid Grid.Row="1" Margin="0,14,0,0" ColumnDefinitions="220,*" ColumnSpacing="16">
+            <!-- 左：预设列表 + 新建入口 -->
+            <Grid RowDefinitions="Auto,*,Auto">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="setting-label" VerticalAlignment="Center"
+                               Text="{Binding TimeRangePresetsSection, Source={x:Static loc:Translations.Instance}}"/>
+                    <TextBlock Grid.Column="1" Classes="page-subtitle" VerticalAlignment="Center"
+                               Text="{Binding CountText}"/>
+                </Grid>
+
+                <Grid Grid.Row="1" Margin="0,6,0,6">
+                    <ListBox x:Name="PresetList"
+                             Classes="time-range-list"
+                             ItemsSource="{Binding Rows}"
+                             SelectedItem="{Binding SelectedRow, Mode=TwoWay}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TimePresetRow">
+                                <StackPanel Spacing="1">
+                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Classes="page-subtitle" Text="{Binding Summary}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Classes="page-subtitle"
+                               Text="{Binding TimePresetEmpty, Source={x:Static loc:Translations.Instance}}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               IsVisible="{Binding IsEmpty}" IsHitTestVisible="False"/>
+                </Grid>
+
+                <StackPanel Grid.Row="2" Spacing="4">
+                    <Button x:Name="NewPresetButton"
+                            Classes="link-btn" HorizontalAlignment="Left"
+                            Content="{Binding TimeRangeAddPreset, Source={x:Static loc:Translations.Instance}}"
+                            Command="{Binding BeginNewCommand}"
+                            IsEnabled="{Binding CanCreate}"
+                            ToolTip.Tip="{Binding LimitHint}"/>
+                    <TextBlock Classes="setting-hint"
+                               Text="{Binding LimitHint}"
+                               IsVisible="{Binding !CanCreate}"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- 右：编辑表单 -->
+            <Border Grid.Column="1" BorderBrush="{DynamicResource AppLineBrush}" BorderThickness="1,0,0,0"
+                    Padding="16,0,0,0">
+                <ScrollViewer>
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="setting-label"
+                                   Text="{Binding TimePresetNameLabel, Source={x:Static loc:Translations.Instance}}"/>
+                        <TextBox x:Name="PresetNameBox"
+                                 Text="{Binding NameText, Mode=TwoWay}"
+                                 MaxLength="{Binding NameMaxLength}"
+                                 PlaceholderText="{Binding TimePresetNameWatermark, Source={x:Static loc:Translations.Instance}}"/>
+
+                        <TextBlock Classes="setting-label"
+                                   Text="{Binding TimePresetRangeLabel, Source={x:Static loc:Translations.Instance}}"/>
+                        <ComboBox x:Name="PresetRangeBox"
+                                  ItemsSource="{Binding RangeChoices}"
+                                  SelectedItem="{Binding SelectedRange, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TimePresetRangeChoice">
+                                    <TextBlock Text="{Binding Label}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsRolling}">
+                            <TextBlock Classes="setting-label" VerticalAlignment="Center"
+                                       Text="{Binding TimePresetDaysLabel, Source={x:Static loc:Translations.Instance}}"/>
+                            <TextBox x:Name="PresetDaysBox" Width="80" Text="{Binding RollingDaysText, Mode=TwoWay}"/>
+                        </StackPanel>
+
+                        <!-- 选中内置档已覆盖的范围时提前解释“为什么存不成”，而不是等点保存才报错 -->
+                        <TextBlock Classes="setting-hint"
+                                   Text="{Binding TimePresetErrorBuiltIn, Source={x:Static loc:Translations.Instance}}"
+                                   IsVisible="{Binding IsRangeBuiltIn}"/>
+
+                        <Border Background="{DynamicResource AppPanelAltBrush}" CornerRadius="6" Padding="10,8">
+                            <StackPanel Spacing="2">
+                                <TextBlock Classes="page-subtitle"
+                                           Text="{Binding TimePresetPreviewLabel, Source={x:Static loc:Translations.Instance}}"/>
+                                <TextBlock Text="{Binding PreviewText}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Classes="page-subtitle"
+                                   Foreground="{DynamicResource AppAccentRedBrush}"
+                                   TextWrapping="Wrap"
+                                   Text="{Binding ErrorText}"
+                                   IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+
+                        <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+                            <Button x:Name="DeletePresetButton"
+                                    Classes="link-btn"
+                                    HorizontalAlignment="Left"
+                                    Foreground="{DynamicResource AppAccentRedBrush}"
+                                    Content="{Binding DeleteLabel}"
+                                    Command="{Binding DeleteCommand}"
+                                    IsVisible="{Binding CanDelete}"/>
+                            <Button x:Name="SavePresetButton"
+                                    Grid.Column="1" Classes="app-btn primary" IsDefault="True"
+                                    Content="{Binding TimePresetSaveAction, Source={x:Static loc:Translations.Instance}}"
+                                    Command="{Binding SaveCommand}"/>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12" Margin="0,14,0,0">
+            <Button Classes="app-btn" IsCancel="True"
+                    Content="{Binding TimePresetDoneAction, Source={x:Static loc:Translations.Instance}}"
+                    Click="OnDoneClick"/>
+        </StackPanel>
+    </Grid>
+</Window>

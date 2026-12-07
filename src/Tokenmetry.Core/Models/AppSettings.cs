@@ -100,9 +100,10 @@ public class AppSettings
     public string? CustomToDay { get; set; }
 
     /// <summary>
-    /// 用户自定义相对时间范围预设（D-020，如 本周/上周/最近 14 天）：封闭词表投影
-    /// （Kind/Offset/Days，语义解释见 App 层 RelativeRangeSpec），上限 6 个、与内置档去重，
-    /// 由 App 的 TimeRangePresetService 单点增删并即存。空清单 = 未自定义（默认）。
+    /// 用户自定义相对时间范围预设（D-020，如 本周/上周/最近 14 天）：封闭范围词表投影
+    /// （Kind/Offset/Days + 可选 Name，语义解释见 App 层 RelativeRangeSpec），上限 6 个、
+    /// 与内置档去重，由 App 的 TimeRangePresetService 单点增删改并即存。Name 是用户数据、不翻译；
+    /// 空名回退自动标签。空清单 = 未自定义（默认）。
     /// </summary>
     public List<RelativeRangePresetSetting> CustomTimePresets { get; set; } = new();
 

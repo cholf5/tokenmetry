@@ -10,17 +10,17 @@ namespace Tokenmetry.App.Services;
 
 /// <summary>
 /// 用户自定义相对时间范围预设的单点管理（D-020）：从 AppSettings 装载进
-/// <see cref="FilterStateService"/> 选项清单、增删（校验 + 即存，best-effort 落盘同
-/// FilterStatePersistence 语义）、整体替换选项清单。校验为<b>封闭词表</b>：
+/// <see cref="FilterStateService"/> 选项清单、增删改（校验 + 即存，best-effort 落盘同
+/// FilterStatePersistence 语义）、整体替换选项清单。校验为<b>封闭范围词表</b>：
 /// <see cref="RelativeRangeSpec.IsValid"/> 域内 + 与内置档/既有预设去重（<see cref="RelativeRangeSpec.DedupKey"/>）
-/// + 数量上限（<see cref="MaxPresets"/>）——标签自动生成（Translations 取串）的前提是词表封闭，
-/// 用户不自由命名。装载时未知 Kind 的历史条目如实跳过（不抛、不修写）。
+/// + 数量上限（<see cref="MaxPresets"/>） + 可选用户名称唯一。范围标签仍自动生成；名称是用户数据，
+/// 不翻译、不参与 i18n。装载时未知 Kind 的历史条目如实跳过（不抛、不修写）。
 /// 与 FilterStatePersistence 共享同一 AppSettings 单例与 store：两处保存都整文件原子替换，
 /// last-writer-wins 且内容收敛（都基于同一内存单例），语义见 FilterStatePersistence 类型说明。
 /// </summary>
 public sealed class TimeRangePresetService
 {
-    /// <summary>预设数量上限：下拉（Flyout 档位清单）保持在可扫读规模，超限时添加如实报错。</summary>
+    /// <summary>预设数量上限：选择器里保持在可扫读规模，超限时添加如实报错。</summary>
     public const int MaxPresets = 6;
 
     private readonly FilterStateService _filters;
@@ -37,7 +37,11 @@ public sealed class TimeRangePresetService
         _settings.CustomTimePresets ??= new List<RelativeRangePresetSetting>();
     }
 
-    /// <summary>启动装载：settings 里的预设投影 → 选项实例，组装「内置档 + 预设 + 自定义哨兵」清单。
+    /// <summary>当前生效的预设选项（选择器清单的预设子集；管理弹窗的数据源）。</summary>
+    public IReadOnlyList<TimeRangeOption> Presets =>
+        _filters.TimeRangeOptions.Where(o => o.IsPreset).ToList();
+
+    /// <summary>启动装载：settings 里的预设投影 → 选项实例，组装「预设 + 内置档 + 自定义哨兵」清单。
     /// 必须先于 FilterStatePersistence.Apply 调用（持久化的选中 Id 可指向预设）。未知 Kind 如实跳过。</summary>
     public void Load()
     {
@@ -45,37 +49,93 @@ public sealed class TimeRangePresetService
     }
 
     /// <summary>
-    /// 添加预设。成功返回 null 并即存 + 刷新选项清单；失败返回错误文案（已本地化，供表单就地显示），
-    /// 不产生任何副作用。校验序：词表域 → 数量上限 → 与内置档/既有预设去重。
+    /// 添加预设。成功返回 null、写入 <paramref name="createdId"/> 并即存 + 刷新选项清单；
+    /// 失败返回错误文案（已本地化，供管理表单就地显示），不产生任何副作用。
+    /// 校验序：范围域 → 与内置档重复 → 与既有预设重复 → 名称占用 → 数量上限。
     /// </summary>
-    public string? TryAdd(RelativeRangeKind kind, int offset, int days)
+    public string? TryAdd(RelativeRangeSpec spec, string? name, out string? createdId)
     {
-        var spec = new RelativeRangeSpec(kind, offset, days);
+        createdId = null;
         if (!spec.IsValid)
         {
-            return kind == RelativeRangeKind.RollingDays
-                ? Translations.Instance.TimePresetErrorDays
-                : Translations.Instance.TimePresetErrorInvalid;
+            return InvalidRangeError(spec);
         }
 
-        if (_settings.CustomTimePresets.Count >= MaxPresets)
+        if (IsBuiltIn(spec))
         {
-            return string.Format(Translations.Instance.TimePresetErrorLimit, MaxPresets);
+            return Translations.Instance.TimePresetErrorBuiltIn;
         }
 
-        if (TimeRangeOption.BuiltIns.Concat(_filters.TimeRangeOptions.Where(o => o.IsPreset))
-                .Any(o => o.Spec is { } existing && existing.DedupKey == spec.DedupKey))
+        if (HasPresetWithKey(spec.DedupKey, excludeId: null))
         {
             return Translations.Instance.TimePresetErrorDuplicate;
         }
 
+        var normalizedName = NormalizeName(name);
+        if (normalizedName is not null && IsNameTaken(normalizedName, excludeId: null))
+        {
+            return Translations.Instance.TimePresetErrorNameTaken;
+        }
+
+        // 只把能投影成合法范围的条目计入上限：手改/旧同步留下的坏条目不该占名额
+        if (_settings.CustomTimePresets.Count(preset => ToSpec(preset) is not null) >= MaxPresets)
+        {
+            return string.Format(Translations.Instance.TimePresetErrorLimit, MaxPresets);
+        }
+
+        var id = $"{TimeRangeOption.PresetPrefix}{Guid.NewGuid():N}";
         _settings.CustomTimePresets.Add(new RelativeRangePresetSetting
         {
-            Id = $"{TimeRangeOption.PresetPrefix}{Guid.NewGuid():N}",
-            Kind = kind.ToString(),
+            Id = id,
+            Name = normalizedName,
+            Kind = spec.Kind.ToString(),
             Offset = spec.Offset,
             Days = spec.Days,
         });
+        createdId = id;
+        RebuildOptions();
+        _ = PersistAsync();
+        return null;
+    }
+
+    /// <summary>
+    /// 修改预设（名称与范围；Id 不变）。校验语义同 <see cref="TryAdd"/>，但去重与名称占用排除自身；
+    /// 历史条目若本来就与内置档同义（手改/旧同步），仅改名称时允许保存，改成另一个内置档才拒绝。
+    /// </summary>
+    public string? TryUpdate(string id, RelativeRangeSpec spec, string? name)
+    {
+        var existing = _settings.CustomTimePresets.FirstOrDefault(p => p.Id == id);
+        if (existing is null)
+        {
+            return Translations.Instance.TimePresetErrorInvalid;
+        }
+
+        if (!spec.IsValid)
+        {
+            return InvalidRangeError(spec);
+        }
+
+        var previousSpec = ToSpec(existing);
+        if ((previousSpec is null || spec.DedupKey != previousSpec.DedupKey) && IsBuiltIn(spec))
+        {
+            return Translations.Instance.TimePresetErrorBuiltIn;
+        }
+
+        if (HasPresetWithKey(spec.DedupKey, excludeId: id))
+        {
+            return Translations.Instance.TimePresetErrorDuplicate;
+        }
+
+        var normalizedName = NormalizeName(name);
+        if (normalizedName is not null && IsNameTaken(normalizedName, excludeId: id))
+        {
+            return Translations.Instance.TimePresetErrorNameTaken;
+        }
+
+        existing.Name = normalizedName;
+        existing.Kind = spec.Kind.ToString();
+        existing.Offset = spec.Offset;
+        existing.Days = spec.Days;
         RebuildOptions();
         _ = PersistAsync();
         return null;
@@ -94,7 +154,9 @@ public sealed class TimeRangePresetService
         _ = PersistAsync();
     }
 
-    /// <summary>按当前 settings 投影组装完整清单（内置 + 预设 + 自定义哨兵，顺序即 Flyout 展示序）。</summary>
+    /// <summary>按当前 settings 投影组装完整清单（预设 → 内置 → 自定义哨兵，顺序即 Flyout 展示序）。
+    /// 预设置顶是承重设计：旧顺序把预设排在 8 个内置档之后，列表高度只够露出第一个，
+    /// 后面的预设只能在管理区看到却点不到。</summary>
     private void RebuildOptions()
     {
         var presets = _settings.CustomTimePresets
@@ -102,7 +164,7 @@ public sealed class TimeRangePresetService
             .Where(o => o is not null)
             .Cast<TimeRangeOption>()
             .ToList();
-        _filters.UpdateTimeRangeOptions([.. TimeRangeOption.BuiltIns, .. presets, TimeRangeOption.Custom]);
+        _filters.UpdateTimeRangeOptions([.. presets, .. TimeRangeOption.BuiltIns, TimeRangeOption.Custom]);
     }
 
     /// <summary>投影 → 选项实例；null 条目与未知 Kind（settings.json 手改/旧版本）如实跳过返回 null。</summary>
@@ -115,15 +177,61 @@ public sealed class TimeRangePresetService
             return null;
         }
 
-        return preset.Kind switch
+        return ToSpec(preset) is { } spec
+            ? new TimeRangeOption(preset.Id, spec, NormalizeName(preset.Name))
+            : null;
+    }
+
+    /// <summary>持久化投影 → 相对范围；未知 Kind / 越界参数返回 null（装载处如实跳过）。</summary>
+    private static RelativeRangeSpec? ToSpec(RelativeRangePresetSetting preset)
+    {
+        var spec = preset.Kind switch
         {
-            nameof(RelativeRangeKind.RollingDays) => new TimeRangeOption(preset.Id, RelativeRangeSpec.Rolling(preset.Days)),
-            nameof(RelativeRangeKind.SingleDay) => new TimeRangeOption(preset.Id, RelativeRangeSpec.SingleDay(preset.Offset)),
-            nameof(RelativeRangeKind.Week) => new TimeRangeOption(preset.Id, RelativeRangeSpec.Week(preset.Offset)),
-            nameof(RelativeRangeKind.Month) => new TimeRangeOption(preset.Id, RelativeRangeSpec.Month(preset.Offset)),
+            nameof(RelativeRangeKind.RollingDays) => RelativeRangeSpec.Rolling(preset.Days),
+            nameof(RelativeRangeKind.SingleDay) => RelativeRangeSpec.SingleDay(preset.Offset),
+            nameof(RelativeRangeKind.Week) => RelativeRangeSpec.Week(preset.Offset),
+            nameof(RelativeRangeKind.Month) => RelativeRangeSpec.Month(preset.Offset),
             _ => null,
         };
+        return spec is { IsValid: true } ? spec : null;
     }
+
+    /// <summary>是否与内置档同义（内置档已覆盖就不该再建预设）。</summary>
+    private static bool IsBuiltIn(RelativeRangeSpec spec) =>
+        TimeRangeOption.BuiltIns.Any(o => o.Spec is { } builtIn && builtIn.DedupKey == spec.DedupKey);
+
+    /// <summary>去重键是否已被其他预设占用。</summary>
+    private bool HasPresetWithKey((RelativeRangeKind Kind, int Offset, int Days) key, string? excludeId) =>
+        _settings.CustomTimePresets.Any(preset =>
+            (excludeId is null || preset.Id != excludeId)
+            && ToSpec(preset) is { } spec
+            && spec.DedupKey == key);
+
+    /// <summary>名称是否已被其他预设占用（宽松忽略大小写；空名不参与）。</summary>
+    private bool IsNameTaken(string name, string? excludeId) =>
+        _settings.CustomTimePresets.Any(preset =>
+            (excludeId is null || preset.Id != excludeId)
+            && !string.IsNullOrWhiteSpace(preset.Name)
+            && string.Equals(preset.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>名称归一：trim、空串 → null、超长截到 <see cref="RelativeRangePresetSetting.MaxNameLength"/>。</summary>
+    private static string? NormalizeName(string? name)
+    {
+        var trimmed = name?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+
+        return trimmed.Length <= RelativeRangePresetSetting.MaxNameLength
+            ? trimmed
+            : trimmed[..RelativeRangePresetSetting.MaxNameLength];
+    }
+
+    private static string InvalidRangeError(RelativeRangeSpec spec) =>
+        spec.Kind == RelativeRangeKind.RollingDays
+            ? Translations.Instance.TimePresetErrorDays
+            : Translations.Instance.TimePresetErrorInvalid;
 
     /// <summary>单飞行 gate 串行化的 best-effort 落盘（语义同 FilterStatePersistence：磁盘失败不阻断
     /// UI 已生效的更改，打最小诊断，后续任一更改会继续尝试）。</summary>

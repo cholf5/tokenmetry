@@ -105,4 +105,43 @@ public class TimeRangePickerTests
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     }
+
+    [AvaloniaFact]
+    public void Added_presets_are_first_and_selectable_from_the_flyout()
+    {
+        var filters = new FilterStateService();
+        var settings = new AppSettings();
+        var presets = new TimeRangePresetService(filters, settings, new FakeStore());
+        presets.Load();
+        Assert.Null(presets.TryAdd(RelativeRangeSpec.Rolling(21), "冲刺", out _));
+        Assert.Null(presets.TryAdd(RelativeRangeSpec.Week(0), null, out var weekId));
+
+        var vm = new TimeRangePickerViewModel(filters, presets);
+        var picker = new TimeRangePicker { DataContext = vm };
+        var window = new Window { Content = picker };
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var flyout = OpenFlyout(picker);
+        var listBox = ((StackPanel)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
+
+        // 预设 → 内置 8 → 自定义：预设置在清单最前，不再被折叠线挡住
+        Assert.Equal(8 + 2 + 1, listBox.ItemCount);
+        var options = listBox.Items.Cast<TimeRangeOption>().ToList();
+        Assert.True(options[0].IsPreset);
+        Assert.True(options[1].IsPreset);
+        Assert.Equal("冲刺", options[0].Label);
+
+        // 第二个预设可直接选中并生效（旧版只能在不可点的管理区里看到它）
+        var weekItem = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>
+            c is ListBoxItem item && ((TimeRangeOption)item.DataContext!).Id == weekId));
+        weekItem.IsSelected = true;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal(weekId, filters.TimeRange.Id);
+        Assert.False(flyout.IsOpen);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
 }

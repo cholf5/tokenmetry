@@ -883,7 +883,7 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="0"/>
-        <Setter Property="MaxHeight" Value="292"/>
+        <Setter Property="MaxHeight" Value="320"/>
     </Style>
     <Style Selector="ListBox.time-range-list ListBoxItem">
         <Setter Property="Background" Value="Transparent"/>
@@ -912,21 +912,11 @@
         <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
-    <!-- 弹层分区隔线（档位清单 | 自定义日期 | 我的预设）：1px 令牌画刷，不硬编码色值 -->
+    <!-- 弹层分区隔线（档位清单 | 自定义日期 | 管理入口）：1px 令牌画刷，不硬编码色值 -->
     <Style Selector="Border.time-range-divider">
         <Setter Property="Height" Value="1"/>
         <Setter Property="Background" Value="{DynamicResource AppLineBrush}"/>
         <Setter Property="Margin" Value="0,2"/>
-    </Style>
-    <!-- 「我的预设」行删除按钮：紧凑 icon-btn（34px 标准槽在 28px 行高里过大） -->
-    <Style Selector="Button.time-preset-delete">
-        <Setter Property="Width" Value="26"/>
-        <Setter Property="Height" Value="26"/>
-        <Setter Property="Padding" Value="0"/>
-    </Style>
-    <Style Selector="Button.time-preset-delete PathIcon.app-icon">
-        <Setter Property="Width" Value="14"/>
-        <Setter Property="Height" Value="14"/>
     </Style>
 
 </Styles>

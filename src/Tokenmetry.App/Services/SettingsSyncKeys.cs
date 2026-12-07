@@ -201,9 +201,20 @@ public static class SettingsSyncKeys
                         continue;
                     }
 
+                    var name = preset.Name?.Trim();
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        name = null;
+                    }
+                    else if (name.Length > RelativeRangePresetSetting.MaxNameLength)
+                    {
+                        name = name[..RelativeRangePresetSetting.MaxNameLength];
+                    }
+
                     accepted.Add(new RelativeRangePresetSetting
                     {
                         Id = preset.Id,
+                        Name = name,
                         Kind = parsed.ToString(),
                         Offset = spec.Offset,
                         Days = spec.Days,

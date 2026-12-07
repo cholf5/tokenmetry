@@ -121,6 +121,35 @@ public sealed class SettingsSyncKeysTests
         settings.CustomTimePresets.Should().BeEmpty("空清单是合法的远端状态，不是坏编码");
     }
 
+    [Fact]
+    public void CustomTimePresets_NameIsTrimmedAndCapped()
+    {
+        var settings = new AppSettings();
+        var longName = new string('名', RelativeRangePresetSetting.MaxNameLength + 10);
+        var value = $$"""[{"id":"preset:a1","name":"  {{longName}}  ","kind":"RollingDays","offset":0,"days":14}]""";
+
+        SettingsSyncKeys.TryWrite(settings, SettingsSyncKeys.CustomTimePresets, value)
+            .Should().BeTrue();
+
+        // 名称是用户数据（不翻译），远端是不可信输入：trim + 截到上限，超长不放大落盘体积
+        settings.CustomTimePresets.Should().ContainSingle()
+            .Which.Name.Should().Be(new string('名', RelativeRangePresetSetting.MaxNameLength));
+    }
+
+    [Fact]
+    public void CustomTimePresets_BlankName_NormalizesToNull()
+    {
+        var settings = new AppSettings();
+
+        SettingsSyncKeys.TryWrite(
+                settings, SettingsSyncKeys.CustomTimePresets,
+                """[{"id":"preset:a1","name":"   ","kind":"RollingDays","offset":0,"days":14}]""")
+            .Should().BeTrue();
+
+        settings.CustomTimePresets.Should().ContainSingle().Which.Name.Should().BeNull(
+            "空名回退自动标签，而不是存一段空白");
+    }
+
     // ---- sharePosterStyleLayouts：远端是不可信输入，脏样式/版式键逐条丢弃 ----
 
     [Fact]

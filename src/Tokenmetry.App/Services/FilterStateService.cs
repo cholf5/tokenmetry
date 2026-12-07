@@ -28,10 +28,11 @@ public sealed class TimeRangeOption : INotifyPropertyChanged, IEquatable<TimeRan
     /// <summary>用户预设 Id 前缀（后接 guid；删除预设后指向它的持久化选中值回落默认档）。</summary>
     public const string PresetPrefix = "preset:";
 
-    public TimeRangeOption(string id, RelativeRangeSpec? spec)
+    public TimeRangeOption(string id, RelativeRangeSpec? spec, string? userName = null)
     {
         Id = id;
         Spec = spec;
+        UserName = string.IsNullOrWhiteSpace(userName) ? null : userName;
     }
 
     /// <summary>稳定标识：内置档 = 旧枚举名（"Today"/"Last7Days"/…），预设 = "preset:&lt;guid&gt;"。</summary>
@@ -40,14 +41,24 @@ public sealed class TimeRangeOption : INotifyPropertyChanged, IEquatable<TimeRan
     /// <summary>相对范围词表；null = 哨兵档（All 双端无界 / Custom 按起止日期映射）。</summary>
     public RelativeRangeSpec? Spec { get; }
 
+    /// <summary>用户为预设填写的名称（原样展示、不翻译）；null = 使用自动标签。</summary>
+    public string? UserName { get; }
+
+    /// <summary>是否使用了用户名称（决定选择器里是否显示副行自动范围说明）。</summary>
+    public bool HasUserName => UserName is not null;
+
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public string Label => Spec is { } spec
+    /// <summary>自动标签：由 RelativeRangeSpec / 哨兵语义生成，随语言切换重译。</summary>
+    public string AutoLabel => Spec is { } spec
         ? spec.ToLabel()
         : IsCustom
             ? Translations.Instance.TimeRangeCustom
             : Translations.Instance.TimeRangeAll;
+
+    /// <summary>展示名：用户名称优先，否则自动标签。</summary>
+    public string Label => UserName ?? AutoLabel;
 
     /// <summary>是否为自定义档（放本类：FilterStateService 内有同名 CustomId 常量不遮蔽实例成员）。</summary>
     public bool IsCustom => Id == CustomId;
@@ -58,8 +69,12 @@ public sealed class TimeRangeOption : INotifyPropertyChanged, IEquatable<TimeRan
     /// <summary>是否为用户预设档（可删除；内置档/哨兵不可）。</summary>
     public bool IsPreset => Id.StartsWith(PresetPrefix, StringComparison.Ordinal);
 
-    /// <summary>语言切换后刷新展示名（Label 为计算属性，需显式通知）。</summary>
-    public void RefreshLabel() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+    /// <summary>语言切换后刷新展示名（Label/AutoLabel 为计算属性，需显式通知）。</summary>
+    public void RefreshLabel()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AutoLabel)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+    }
 
     // ── 内置稳定实例（应用级生命周期；清单顺序 = 下拉展示顺序：日历档 → 滚动档 → 全部）──
     public static TimeRangeOption Today { get; } = new("Today", RelativeRangeSpec.SingleDay(0));
