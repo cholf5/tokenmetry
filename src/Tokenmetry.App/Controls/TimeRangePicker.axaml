@@ -91,7 +91,7 @@
 
                     <!-- ── 状态 ②：自定义范围面板（drill-in）── -->
                     <StackPanel x:Name="CustomPanel"
-                                Width="420"
+                                Width="540"
                                 Spacing="10"
                                 IsVisible="{Binding IsCustomPanelOpen}"
                                 KeyDown="OnCustomPanelKeyDown">
@@ -112,8 +112,38 @@
                                        Text="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"/>
                         </Grid>
 
-                        <!-- 草稿区间摘要：未选端显示 …，两端齐时附带天数 -->
-                        <TextBlock Classes="page-subtitle" Text="{Binding DraftSummary}"/>
+                        <!-- 草稿区间摘要：未选端显示 …，两端齐时附带天数。
+                             右侧是 P3 快捷跨度（以草稿起点为锚，只改草稿）：与摘要同一行，
+                             不额外占高度（面板高度是既有契约，校验态「应用」不能被挤出弹层）。 -->
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Classes="page-subtitle"
+                                       Text="{Binding DraftSummary}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="QuickSpan7Button"
+                                        Classes="cal-quick"
+                                        Content="{Binding QuickSpan7Label}"
+                                        Command="{Binding ExtendSpan7Command}"
+                                        ToolTip.Tip="{Binding QuickSpan7Help}"
+                                        AutomationProperties.Name="{Binding QuickSpan7Help}"/>
+                                <Button x:Name="QuickSpan30Button"
+                                        Classes="cal-quick"
+                                        Content="{Binding QuickSpan30Label}"
+                                        Command="{Binding ExtendSpan30Command}"
+                                        ToolTip.Tip="{Binding QuickSpan30Help}"
+                                        AutomationProperties.Name="{Binding QuickSpan30Help}"/>
+                                <Button x:Name="QuickSpan90Button"
+                                        Classes="cal-quick"
+                                        Content="{Binding QuickSpan90Label}"
+                                        Command="{Binding ExtendSpan90Command}"
+                                        ToolTip.Tip="{Binding QuickSpan90Help}"
+                                        AutomationProperties.Name="{Binding QuickSpan90Help}"/>
+                            </StackPanel>
+                        </Grid>
 
                         <Grid ColumnDefinitions="*,Auto,*" ColumnSpacing="8">
                             <StackPanel Spacing="4">
@@ -154,16 +184,17 @@
                                        IsVisible="{Binding HasValidationError}"/>
                         </Border>
 
-                        <!-- Avalonia 12.2 原生范围选择：SingleRange + 点两下成段，不手绘日历格子。
-                             周锚点固定周一，与 D-020 相对档的周语义一致（不随宿主区域漂移）。 -->
-                        <Calendar x:Name="RangeCalendar"
-                                  HorizontalAlignment="Center"
-                                  FirstDayOfWeek="Monday"
-                                  SelectionMode="SingleRange"
-                                  AllowTapRangeSelection="True"
-                                  KeyboardNavigation.TabNavigation="Once"
-                                  AutomationProperties.Name="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"
-                                  SelectedDatesChanged="OnCalendarDatesChanged"/>
+                        <!-- P3 双月范围日历：并排两个月，跨月区间两次点击成段（左月起、右月止，
+                             无需翻月）；左右箭头平移一个月（保留一个重叠月）。选择只写草稿，
+                             应用仍走底部原子提交。
+                             日期输入框是精确/键盘替代路径（WCAG 2.5.7）；本控件日期格子本身也可聚焦，
+                             方向键移动、Enter/空格选起止、PageUp/PageDown 翻两个月。 -->
+                        <controls:DualMonthCalendar x:Name="RangeCalendar"
+                                                    HorizontalAlignment="Stretch"
+                                                    SelectionStart="{Binding DraftFromDate}"
+                                                    SelectionEnd="{Binding DraftToDate}"
+                                                    AutomationProperties.Name="{Binding TimeRangeCustomPanelTitle, Source={x:Static loc:Translations.Instance}}"
+                                                    AutomationProperties.HelpText="{Binding TimeRangeCalendarHelp, Source={x:Static loc:Translations.Instance}}"/>
 
                         <!-- P2 数据密度时间轴（日历与按钮之间的粗选路径）：条形反映当前非时间筛选下的
                              用量密度，拖动左右手柄只改草稿（文本框与日历同步），点「应用」才原子提交。

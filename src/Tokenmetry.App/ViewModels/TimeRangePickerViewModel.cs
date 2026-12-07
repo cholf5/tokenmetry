@@ -155,6 +155,24 @@ public partial class TimeRangePickerViewModel : ViewModelBase
     /// <summary>面板顶部区间摘要（「2026-11-12 – 2026-12-07 · 26 天」；未选端显示 …）。</summary>
     public string DraftSummary => FormatSummary(_draftFromDate, _draftToDate);
 
+    /// <summary>快捷跨度按钮文案（格式键按天填充；语言切换时随全量广播刷新）。</summary>
+    public string QuickSpan7Label => FormatQuickSpanLabel(7);
+
+    /// <summary>快捷跨度按钮文案（+30 天）。</summary>
+    public string QuickSpan30Label => FormatQuickSpanLabel(30);
+
+    /// <summary>快捷跨度按钮文案（+90 天）。</summary>
+    public string QuickSpan90Label => FormatQuickSpanLabel(90);
+
+    /// <summary>快捷跨度按钮的无障碍说明（+7 天）。</summary>
+    public string QuickSpan7Help => FormatQuickSpanHelp(7);
+
+    /// <summary>快捷跨度按钮的无障碍说明（+30 天）。</summary>
+    public string QuickSpan30Help => FormatQuickSpanHelp(30);
+
+    /// <summary>快捷跨度按钮的无障碍说明（+90 天）。</summary>
+    public string QuickSpan90Help => FormatQuickSpanHelp(90);
+
     /// <summary>就地校验文案（仅在 <see cref="ShowValidation"/> 为真时显示）。</summary>
     public string ValidationMessage
     {
@@ -303,6 +321,38 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         }
 
         SetDraftDates(start, end, updateTexts: true);
+    }
+
+    /// <summary>
+    /// 快捷跨度可用性：以当前草稿起点为锚，起点为空（或不可解析）时禁用。
+    /// </summary>
+    public bool CanExtendSpan => _draftFromDate is not null;
+
+    /// <summary>快捷跨度 +7 天（含端点，终点 = 起点 + 6）。</summary>
+    [RelayCommand(CanExecute = nameof(CanExtendSpan))]
+    private void ExtendSpan7() => ExtendSpanTo(7);
+
+    /// <summary>快捷跨度 +30 天（含端点，终点 = 起点 + 29）。</summary>
+    [RelayCommand(CanExecute = nameof(CanExtendSpan))]
+    private void ExtendSpan30() => ExtendSpanTo(30);
+
+    /// <summary>快捷跨度 +90 天（含端点，终点 = 起点 + 89）。</summary>
+    [RelayCommand(CanExecute = nameof(CanExtendSpan))]
+    private void ExtendSpan90() => ExtendSpanTo(90);
+
+    /// <summary>
+    /// 只改草稿：起点保持不变，终点设为 起点 + N - 1（含端点）；文本框、双月日历与时间轴
+    /// 经 <see cref="DraftRangeChanged"/> 同步。不查库、不切档，应用仍由「应用」原子提交。
+    /// 终点越过 DateTime 上界时夹到 <see cref="DateTime.MaxValue"/>（不抛越界异常）。
+    /// </summary>
+    private void ExtendSpanTo(int days)
+    {
+        if (_draftFromDate is not { } start)
+        {
+            return;
+        }
+
+        SetDraftDates(start.Date, AddDaysClamped(start.Date, days - 1), updateTexts: true);
     }
 
     /// <summary>
@@ -485,6 +535,29 @@ public partial class TimeRangePickerViewModel : ViewModelBase
 
     private static string FormatIso(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
+    /// <summary>按天移动并夹到 DateTime 边界，避免快捷跨度在 9999-12-31 附近抛越界异常。</summary>
+    private static DateTime AddDaysClamped(DateTime date, int days)
+    {
+        var ticks = date.Ticks + ((long)days * TimeSpan.TicksPerDay);
+        if (ticks > DateTime.MaxValue.Ticks)
+        {
+            return DateTime.MaxValue.Date;
+        }
+
+        if (ticks < DateTime.MinValue.Ticks)
+        {
+            return DateTime.MinValue.Date;
+        }
+
+        return new DateTime(ticks).Date;
+    }
+
+    private static string FormatQuickSpanLabel(int days) =>
+        string.Format(Translations.Instance.TimeRangeQuickSpanFormat, days);
+
+    private static string FormatQuickSpanHelp(int days) =>
+        string.Format(Translations.Instance.TimeRangeQuickSpanHelpFormat, days);
+
     private static string FormatSummary(DateTime? from, DateTime? to)
     {
         var fromText = from is { } f ? f.ToString("d", CultureInfo.CurrentCulture) : "…";
@@ -508,6 +581,12 @@ public partial class TimeRangePickerViewModel : ViewModelBase
         OnPropertyChanged(nameof(ValidationMessage));
         OnPropertyChanged(nameof(HasValidationError));
         OnPropertyChanged(nameof(CanApplyCustom));
+        OnPropertyChanged(nameof(CanExtendSpan));
+
+        // 快捷跨度以草稿起点为锚：起点出现/清空时按钮可用性随之变化。
+        ExtendSpan7Command.NotifyCanExecuteChanged();
+        ExtendSpan30Command.NotifyCanExecuteChanged();
+        ExtendSpan90Command.NotifyCanExecuteChanged();
 
         // 输入框/日历改动也刷新时间轴选区（草稿端点在数据范围外时适度扩域，不重新查库）。
         RebuildTimeline();
@@ -804,6 +883,12 @@ public partial class TimeRangePickerViewModel : ViewModelBase
             OnPropertyChanged(nameof(ValidationMessage));
             OnPropertyChanged(nameof(HasValidationError));
             OnPropertyChanged(nameof(CustomEntrySummary));
+            OnPropertyChanged(nameof(QuickSpan7Label));
+            OnPropertyChanged(nameof(QuickSpan30Label));
+            OnPropertyChanged(nameof(QuickSpan90Label));
+            OnPropertyChanged(nameof(QuickSpan7Help));
+            OnPropertyChanged(nameof(QuickSpan30Help));
+            OnPropertyChanged(nameof(QuickSpan90Help));
         }
     }
 }

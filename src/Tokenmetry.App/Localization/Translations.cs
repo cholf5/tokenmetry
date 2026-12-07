@@ -120,6 +120,11 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(TimeRangeTimelineEmpty)] = "当前筛选下没有可用数据",
         [nameof(TimeRangePresetsSection)] = "我的预设",
         [nameof(TimeRangeAddPreset)] = "添加预设",
+        [nameof(TimeRangeQuickSpanFormat)] = "+{0}",
+        [nameof(TimeRangeQuickSpanHelpFormat)] = "将结束日期设为开始日期后 {0} 天（含端点）",
+        [nameof(TimeRangeCalendarHelp)] = "方向键移动日期，Enter 或空格选起点与终点，PageUp/PageDown 整体翻月",
+        [nameof(TimeRangeCalendarPreviousMonths)] = "上一个月",
+        [nameof(TimeRangeCalendarNextMonths)] = "下一个月",
         [nameof(TimePresetDaysLabel)] = "天数",
         [nameof(TimePresetDelete)] = "删除此预设",
         [nameof(TimePresetErrorInvalid)] = "参数超出可选范围",
@@ -846,6 +851,11 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(TimeRangeTimelineEmpty)] = "No data available for the current filters",
         [nameof(TimeRangePresetsSection)] = "My presets",
         [nameof(TimeRangeAddPreset)] = "Add preset",
+        [nameof(TimeRangeQuickSpanFormat)] = "+{0}",
+        [nameof(TimeRangeQuickSpanHelpFormat)] = "Set the end date to {0} days after the start date (inclusive)",
+        [nameof(TimeRangeCalendarHelp)] = "Arrow keys move between dates; Enter or Space selects the start and end dates; PageUp/PageDown move by two months",
+        [nameof(TimeRangeCalendarPreviousMonths)] = "Previous month",
+        [nameof(TimeRangeCalendarNextMonths)] = "Next month",
         [nameof(TimePresetDaysLabel)] = "Days",
         [nameof(TimePresetDelete)] = "Delete this preset",
         [nameof(TimePresetErrorInvalid)] = "Parameters out of range",
@@ -1719,6 +1729,11 @@ public sealed partial class Translations : INotifyPropertyChanged
     public string TimeRangeTimelineEmpty => Get();
     public string TimeRangePresetsSection => Get();
     public string TimeRangeAddPreset => Get();
+    public string TimeRangeQuickSpanFormat => Get();
+    public string TimeRangeQuickSpanHelpFormat => Get();
+    public string TimeRangeCalendarHelp => Get();
+    public string TimeRangeCalendarPreviousMonths => Get();
+    public string TimeRangeCalendarNextMonths => Get();
     public string TimePresetDaysLabel => Get();
     public string TimePresetDelete => Get();
     public string TimePresetErrorInvalid => Get();

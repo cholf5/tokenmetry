@@ -1,6 +1,5 @@
 using System;
 using System.ComponentModel;
-using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -14,19 +13,19 @@ namespace Tokenmetry.App.Controls;
 /// <summary>
 /// 顶栏时间范围选择器（D-020）视图：档名按钮 + Flyout 弹层，弹层内两个状态——
 /// 档位清单 / 自定义范围 drill-in 面板。选择与草稿逻辑全在 VM；代码后置只做三件事：
-/// 弹层生命周期（选中常规档收层、关闭时丢弃草稿）、Avalonia Calendar 与 VM 草稿的双向同步
-/// （SelectedDates 是集合，不是可直接绑定的两个属性）、打开独立管理弹窗。
+/// 弹层生命周期（选中常规档收层、关闭时丢弃草稿）、双月日历事件与 VM 草稿的双向同步、
+/// 打开独立管理弹窗。
 /// </summary>
 public partial class TimeRangePicker : UserControl
 {
     private TimeRangePickerViewModel? _vm;
-    private bool _syncingCalendar;
     private bool _updatingFromCalendar;
 
     public TimeRangePicker()
     {
         InitializeComponent();
         RangeTimeline.RangeChanged += OnTimelineRangeChanged;
+        RangeCalendar.RangeSelectionChanged += OnCalendarRangeChanged;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -73,76 +72,42 @@ public partial class TimeRangePicker : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(TimeRangePickerViewModel.IsCustomPanelOpen)
-            || _vm is not { IsCustomPanelOpen: true })
+        if (e.PropertyName != nameof(TimeRangePickerViewModel.IsCustomPanelOpen) || _vm is null)
         {
             return;
         }
 
-        // 面板刚展开：把预填草稿同步到日历，并把焦点放到开始日期（可直接键入）。
-        SyncCalendarToDraft();
+        if (!_vm.IsCustomPanelOpen)
+        {
+            // 关闭/取消/返回/Esc/应用后复位：清掉未完成的点击锚点并把双月带回当前月，
+            // 避免下次打开沿用旧锚点（第一击与上次遗留起点误成段）或停在上次浏览的月份。
+            RangeCalendar.ResetView();
+            return;
+        }
+
+        // 面板刚展开：把预填草稿同步到双月日历（视图定位到草稿起点所在月），并把焦点放到
+        // 开始日期（可直接键入）。
+        RangeCalendar.SyncFromDraft();
         Dispatcher.UIThread.Post(() => CustomFromBox.Focus());
     }
 
     private void OnDraftRangeChanged(object? sender, EventArgs e)
     {
-        // 日历点击 → VM → 再同步回日历会打断 Calendar 的「第一次点起点、第二次点终点」
-        // 内部状态；来自日历的变更不再回写日历（日历自己已经选中了这一段）。
+        // 日历点击 → VM → 再同步回日历会清掉未完成的点击锚点（第一次点起点后等待第二击）；
+        // 来自日历的变更不再回写日历（日历自己已经持有这次选择与锚点）。
         if (_updatingFromCalendar)
         {
             return;
         }
 
-        SyncCalendarToDraft();
+        // 输入框 / 时间轴 / 快捷跨度的改动：清锚点并按需把视图带到草稿起点。
+        RangeCalendar.SyncFromDraft();
     }
 
-    /// <summary>草稿 → Calendar.SelectedDates。SingleRange 下必须 AddRange（逐项 Add 会清掉前一项）；
-    /// 起止倒置时按有序区间展示，校验文案仍由 VM 如实报错。</summary>
-    private void SyncCalendarToDraft()
+    /// <summary>双月日历 → 草稿：两次点击的起止已由控件排好序；写草稿时不查库、不切档。</summary>
+    private void OnCalendarRangeChanged(object? sender, DualMonthCalendarRangeChangedEventArgs e)
     {
         if (_vm is null)
-        {
-            return;
-        }
-
-        _syncingCalendar = true;
-        try
-        {
-            RangeCalendar.SelectedDates.Clear();
-
-            var from = _vm.DraftFromDate;
-            var to = _vm.DraftToDate;
-            if (from is { } f && to is { } t)
-            {
-                var start = f <= t ? f : t;
-                var end = f <= t ? t : f;
-                RangeCalendar.SelectedDates.AddRange(start, end);
-                RangeCalendar.DisplayDate = start;
-            }
-            else if (from is { } onlyFrom)
-            {
-                RangeCalendar.SelectedDates.AddRange(onlyFrom, onlyFrom);
-                RangeCalendar.DisplayDate = onlyFrom;
-            }
-            else if (to is { } onlyTo)
-            {
-                RangeCalendar.SelectedDates.AddRange(onlyTo, onlyTo);
-                RangeCalendar.DisplayDate = onlyTo;
-            }
-            else
-            {
-                RangeCalendar.DisplayDate = DateTime.Today;
-            }
-        }
-        finally
-        {
-            _syncingCalendar = false;
-        }
-    }
-
-    private void OnCalendarDatesChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingCalendar || _vm is null)
         {
             return;
         }
@@ -150,7 +115,7 @@ public partial class TimeRangePicker : UserControl
         _updatingFromCalendar = true;
         try
         {
-            _vm.SetDraftFromCalendar(RangeCalendar.SelectedDates.ToList());
+            _vm.SetDraftFromCalendar([e.Start, e.End]);
         }
         finally
         {
@@ -191,8 +156,13 @@ public partial class TimeRangePicker : UserControl
             _vm.ResetCustomPanel();
             e.Handled = true;
         }
-        else if (e.Key == Key.Enter && _vm.TryApplyCustom())
+        else if (e.Key == Key.Enter
+                 && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not Button
+                 && _vm.TryApplyCustom())
         {
+            // Enter 的「提交面板」语义只留给日期输入框/时间轴等非按钮焦点；按钮（快捷跨度、
+            // 日历日期、翻月、取消/应用）的 Enter 由控件自己处理——否则快捷按钮获焦按 Enter
+            // 会在执行自身命令之外把整个面板应用掉。
             RangeButton.Flyout?.Hide();
             e.Handled = true;
         }

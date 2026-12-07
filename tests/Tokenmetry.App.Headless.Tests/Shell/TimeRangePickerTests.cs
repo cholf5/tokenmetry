@@ -2,8 +2,11 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Tokenmetry.App.Controls;
@@ -55,6 +58,19 @@ public class TimeRangePickerTests
 
     private static ListBox FindList(Flyout flyout) =>
         ((Control)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
+
+    /// <summary>真实指针点击双月日历里的某一天（日期格子是 Button，Tag 为 DateTime）。</summary>
+    private static void ClickDay(Window window, DualMonthCalendar calendar, DateTime date)
+    {
+        var button = calendar.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Tag is DateTime tagged && tagged.Date == date.Date);
+        var center = button.TranslatePoint(
+            new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
+        Assert.NotNull(center);
+        window.MouseDown(center!.Value, MouseButton.Left);
+        window.MouseUp(center.Value, MouseButton.Left);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
 
     [AvaloniaFact]
     public void Flyout_lists_builtins_without_custom_sentinel_and_selection_applies()
@@ -186,15 +202,24 @@ public class TimeRangePickerTests
         var flyout = OpenFlyout(picker);
         Find<Button>(flyout, "CustomRangeButton").Command!.Execute(null);
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
-        var calendar = Find<Calendar>(flyout, "RangeCalendar");
-        calendar.SelectedDates.AddRange(new DateTime(2026, 2, 1), new DateTime(2026, 2, 8));
+        var calendar = Find<DualMonthCalendar>(flyout, "RangeCalendar");
+        // 固定双月视图到 2026-02（左）/ 2026-03（右），再走真实指针点击两次成段。
+        vm.DraftFromText = "2026-02-01";
+        vm.DraftToText = "2026-02-01";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Assert.Equal(new DateTime(2026, 2, 1), calendar.DisplayMonth);
+
+        ClickDay(window, calendar, new DateTime(2026, 2, 10));
+        ClickDay(window, calendar, new DateTime(2026, 2, 20));
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(new DateTime(2026, 2, 1), vm.DraftFromDate);
-        Assert.Equal(new DateTime(2026, 2, 8), vm.DraftToDate);
-        Assert.Equal("2026-02-01", Find<TextBox>(flyout, "CustomFromBox").Text);
-        Assert.Equal("2026-02-08", Find<TextBox>(flyout, "CustomToBox").Text);
+        Assert.Equal(new DateTime(2026, 2, 10), vm.DraftFromDate);
+        Assert.Equal(new DateTime(2026, 2, 20), vm.DraftToDate);
+        Assert.Equal("2026-02-10", Find<TextBox>(flyout, "CustomFromBox").Text);
+        Assert.Equal("2026-02-20", Find<TextBox>(flyout, "CustomToBox").Text);
         Assert.False(filters.IsCustomRange); // 草稿未应用
 
         window.Close();

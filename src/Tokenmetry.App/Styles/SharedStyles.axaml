@@ -873,11 +873,11 @@
     <!-- 顶栏时间范围选择器弹层（D-020）：FlyoutPresenter 不在控件逻辑树内（Popup 自成视觉根），
          样式必须放应用级。背景/描边/阴影走 Semi FlyoutPresenter 主题（同族弹层观感、明暗跟随），
          仅收 padding 与定宽；档位清单行紧凑化（data-table 同款透明底 + 悬停令牌画刷）。
-         宽度上限要容下自定义范围面板（420 + 弹层 padding），清单态仍按内容保持窄。 -->
+         宽度上限要容下自定义范围面板（P3 双月日历 540 + 弹层 padding 20），清单态仍按内容保持窄。 -->
     <Style Selector="FlyoutPresenter.time-range-flyout">
         <Setter Property="Padding" Value="10"/>
         <Setter Property="MinWidth" Value="252"/>
-        <Setter Property="MaxWidth" Value="500"/>
+        <Setter Property="MaxWidth" Value="580"/>
         <Setter Property="MaxHeight" Value="660"/>
     </Style>
     <Style Selector="ListBox.time-range-list">
@@ -956,4 +956,116 @@
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
 
+    <!-- P3 双月范围日历（Controls/DualMonthCalendar）：月份头 / 星期行 / 日期格子 / 翻月箭头 /
+         快捷跨度。全部走 App* 令牌，不硬编码色值。Semi 按钮模板在 hover/pressed 直写
+         ContentPresenter 背景，逐态钉住（同 app-btn / time-range-custom-entry 配方）。 -->
+    <Style Selector="Button.cal-nav">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Width" Value="28"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="FontSize" Value="18"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavHoverBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-nav:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.cal-header">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.cal-weekday">
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="0,2"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+    </Style>
+
+    <Style Selector="Button.cal-day">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.cal-day:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavHoverBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-day:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <!-- 区间中段：浅蓝底 + 品牌蓝字，和两端端点（实心蓝）区分 -->
+    <Style Selector="Button.cal-day.range-middle /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppChipBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-day.range-middle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-day.range-middle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <!-- 端点与单日选择：实心品牌蓝 + 恒白字（同 app-btn primary） -->
+    <Style Selector="Button.cal-day.range-start /template/ ContentPresenter#PART_ContentPresenter,
+                    Button.cal-day.range-end /template/ ContentPresenter#PART_ContentPresenter,
+                    Button.cal-day.range-single /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppAccentBlueBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppOnBrandForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-day.range-start:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                    Button.cal-day.range-end:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                    Button.cal-day.range-single:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppLinkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppOnBrandForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-day.range-start:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                    Button.cal-day.range-end:pressed /template/ ContentPresenter#PART_ContentPresenter,
+                    Button.cal-day.range-single:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppLinkBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppOnBrandForegroundBrush}"/>
+    </Style>
+    <!-- 今天：描边高亮（不与选区实心底色抢视觉） -->
+    <Style Selector="Button.cal-day.today">
+        <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBlueBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.cal-day.blank">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- 快捷跨度（+7 / +30 / +90）：小号 chip 按钮，紧贴摘要行右侧 -->
+    <Style Selector="Button.cal-quick">
+        <Setter Property="Background" Value="{DynamicResource AppChipBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="8,2"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="FontSize" Value="11"/>
+    </Style>
+    <Style Selector="Button.cal-quick:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.cal-quick:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
 </Styles>

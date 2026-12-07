@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Tokenmetry.App.Controls.DualMonthCalendar"
+             Focusable="True"
+             KeyboardNavigation.TabNavigation="Once">
+    <!-- P3 双月范围日历：并排两个月，跨月区间两次点击成段（左月起、右月止，无需翻月）。
+         左右箭头平移一个月（保留一个重叠月）；周一起始；月份/星期名取当前 CultureInfo；今天描边高亮。
+         日期格子是真实 Button（可聚焦、带 AutomationProperties.Name），键盘：方向键移动焦点、
+         Enter/空格选起止、PageUp/PageDown 翻两个月。容器 TabNavigation=Once —— 整个日历
+         在 Tab 序列里只占一个停靠位，不形成键盘陷阱；日期输入框与时间轴仍是替代路径。 -->
+    <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="Auto,*,*,Auto" ColumnSpacing="4">
+            <Button x:Name="PreviousMonthsButton"
+                    Classes="cal-nav"
+                    Focusable="False"
+                    Content="‹"
+                    Click="OnPreviousMonthsClick"/>
+            <TextBlock x:Name="LeftHeader"
+                       Grid.Column="1"
+                       Classes="cal-header"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+            <TextBlock x:Name="RightHeader"
+                       Grid.Column="2"
+                       Classes="cal-header"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"/>
+            <Button x:Name="NextMonthsButton"
+                    Grid.Column="3"
+                    Classes="cal-nav"
+                    Focusable="False"
+                    Content="›"
+                    Click="OnNextMonthsClick"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel x:Name="LeftMonthPanel"/>
+            <StackPanel x:Name="RightMonthPanel" Grid.Column="1"/>
+        </Grid>
+    </StackPanel>
+</UserControl>
