@@ -5,10 +5,10 @@
              xmlns:svc="using:Tokenmetry.App.Services"
              x:Class="Tokenmetry.App.Controls.TimeRangePicker"
              x:DataType="vm:TimeRangePickerViewModel">
-    <!-- D-020 顶栏时间范围选择器：当前档名 DropDownButton + Flyout 弹层（预设 → 内置档 → 自定义日期）。
-         选择面只负责选：预设行显示用户名称 + 自动范围副行，删除/编辑/新建全部收进底部
-         「管理预设…」打开的独立管理弹窗（TimePresetManagerDialog）——旧版把管理表单塞进
-         弹层，预设被 8 个内置档推到折叠线以下，管理区又不可选，导致“只有第一个预设能用”。 -->
+    <!-- D-020 顶栏时间范围选择器：当前档名 DropDownButton + Flyout 弹层（内置档 → 自定义日期 → 我的预设）。
+         选择面只负责选：用户预设排在内置档之后，用第一行顶部的分隔线 + 小标题分区；
+         删除/编辑/新建全部收进底部「管理预设…」打开的独立管理弹窗（TimePresetManagerDialog）。
+         旧版把管理表单塞进弹层，预设被内置档推到折叠线以下，管理区又不可选，导致“只有第一个预设能用”。 -->
     <DropDownButton x:Name="RangeButton"
                     Classes="time-range-trigger"
                     MinWidth="124"
@@ -20,8 +20,8 @@
         <DropDownButton.Flyout>
             <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="time-range-flyout">
                 <StackPanel Spacing="8">
-                    <!-- 档位清单（预设 → 内置 + 自定义哨兵；选中即查，自定义档保持弹层开）。
-                         预设排在最前，保证 6 个自定义档不会被内置档推到滚动区外。 -->
+                    <!-- 档位清单（内置 + 自定义哨兵 → 我的预设；选中即查，自定义档保持弹层开）。
+                         预设仍在同一可选中清单里，第一行用分隔线 + 小标题分区，而不是另起一个不可点的管理列表。 -->
                     <ListBox Classes="time-range-list"
                              ItemsSource="{Binding FilterState.TimeRangeOptions}"
                              SelectedItem="{Binding FilterState.TimeRange, Mode=TwoWay}"
@@ -29,6 +29,14 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="svc:TimeRangeOption">
                                 <StackPanel Spacing="1">
+                                    <!-- 用户预设的第一行顶部画分隔线 + 「我的预设」小标题；
+                                         其余行不占位。分隔线仍留在同一个可选中清单里，不引入第二个列表。 -->
+                                    <StackPanel IsVisible="{Binding ShowPresetHeader}" Spacing="4" Margin="0,2,0,4">
+                                        <Border Height="1" Background="{DynamicResource AppLineBrush}"
+                                                Margin="0,0,0,4"/>
+                                        <TextBlock Classes="page-subtitle"
+                                                   Text="{Binding TimeRangePresetsSection, Source={x:Static loc:Translations.Instance}}"/>
+                                    </StackPanel>
                                     <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
                                     <!-- 只有用户命名过的预设才显示自动范围副行；内置档保持单行。 -->
                                     <TextBlock Classes="page-subtitle"

@@ -107,7 +107,7 @@ public class TimeRangePickerTests
     }
 
     [AvaloniaFact]
-    public void Added_presets_are_first_and_selectable_from_the_flyout()
+    public void Added_presets_are_below_builtins_with_section_header_and_selectable()
     {
         var filters = new FilterStateService();
         var settings = new AppSettings();
@@ -125,12 +125,17 @@ public class TimeRangePickerTests
         var flyout = OpenFlyout(picker);
         var listBox = ((StackPanel)flyout.Content!).GetVisualDescendants().OfType<ListBox>().Single();
 
-        // 预设 → 内置 8 → 自定义：预设置在清单最前，不再被折叠线挡住
-        Assert.Equal(8 + 2 + 1, listBox.ItemCount);
+        // 内置 8 → 自定义哨兵 → 用户预设：预设仍与内置档同处一个可选中清单，只是用第一行顶部的
+        // 分隔线 + 小标题分区；不再另起一个不可点的管理列表
+        Assert.Equal(8 + 1 + 2, listBox.ItemCount);
         var options = listBox.Items.Cast<TimeRangeOption>().ToList();
-        Assert.True(options[0].IsPreset);
-        Assert.True(options[1].IsPreset);
-        Assert.Equal("冲刺", options[0].Label);
+        Assert.False(options[0].IsPreset);
+        Assert.Same(TimeRangeOption.Custom, options[8]);
+        Assert.True(options[9].IsPreset);
+        Assert.True(options[10].IsPreset);
+        Assert.Equal("冲刺", options[9].Label);
+        Assert.True(options[9].ShowPresetHeader);
+        Assert.False(options[10].ShowPresetHeader);
 
         // 第二个预设可直接选中并生效（旧版只能在不可点的管理区里看到它）
         var weekItem = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>

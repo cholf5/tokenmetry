@@ -42,7 +42,7 @@ public class TimeRangePresetServiceTests
     }
 
     [AvaloniaFact]
-    public void Load_builds_options_presets_first_and_skips_invalid_entries()
+    public void Load_builds_options_builtins_custom_then_preset_with_header()
     {
         // 装载只按 Kind 词表与 Id 形状过滤：未知 Kind / 无 preset: 前缀的历史条目如实跳过（不抛、不修写）
         var (filters, _, _, service) = Create(new AppSettings
@@ -57,13 +57,34 @@ public class TimeRangePresetServiceTests
 
         service.Load();
 
-        Assert.Equal(8 + 1 + 1, filters.TimeRangeOptions.Count); // 内置 8 + 合法预设 1 + 自定义哨兵
+        Assert.Equal(8 + 1 + 1, filters.TimeRangeOptions.Count); // 内置 8 + 自定义哨兵 + 合法预设 1
         var preset = Assert.Single(filters.TimeRangeOptions, o => o.IsPreset);
         Assert.Equal("preset:w1", preset.Id);
         Assert.Equal("冲刺", preset.Label);
         Assert.Equal(RelativeRangeSpec.Week(0), preset.Spec);
-        Assert.Same(preset, filters.TimeRangeOptions[0]); // 预设置顶：不再被 8 个内置档推到折叠线下
-        Assert.Same(TimeRangeOption.Custom, filters.TimeRangeOptions[^1]);
+        Assert.Same(TimeRangeOption.Custom, filters.TimeRangeOptions[8]); // 自定义日期属于内置选择区
+        Assert.Same(preset, filters.TimeRangeOptions[^1]); // 用户预设排在内置区之后
+        Assert.True(preset.ShowPresetHeader); // 第一行负责画分隔线与「我的预设」小标题
+    }
+
+    [AvaloniaFact]
+    public void Load_marks_only_first_preset_with_section_header()
+    {
+        var (filters, _, _, service) = Create(new AppSettings
+        {
+            CustomTimePresets =
+            [
+                new RelativeRangePresetSetting { Id = "preset:a", Kind = "Week", Offset = 0 },
+                new RelativeRangePresetSetting { Id = "preset:b", Kind = "RollingDays", Days = 14 },
+            ],
+        });
+
+        service.Load();
+
+        var presets = filters.TimeRangeOptions.Where(o => o.IsPreset).ToList();
+        Assert.Equal(2, presets.Count);
+        Assert.True(presets[0].ShowPresetHeader);
+        Assert.False(presets[1].ShowPresetHeader);
     }
 
     [AvaloniaFact]

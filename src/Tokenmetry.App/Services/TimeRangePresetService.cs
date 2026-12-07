@@ -154,9 +154,9 @@ public sealed class TimeRangePresetService
         _ = PersistAsync();
     }
 
-    /// <summary>按当前 settings 投影组装完整清单（预设 → 内置 → 自定义哨兵，顺序即 Flyout 展示序）。
-    /// 预设置顶是承重设计：旧顺序把预设排在 8 个内置档之后，列表高度只够露出第一个，
-    /// 后面的预设只能在管理区看到却点不到。</summary>
+    /// <summary>按当前 settings 投影组装完整清单（内置 → 自定义哨兵 → 用户预设）。
+    /// 用户预设放在内置档之后、以第一行的顶部隔线与「我的预设」小标题分区；列表高度已放宽，
+    /// 预设仍在同一可选中清单里（旧版把预设塞在不可点的管理区，才出现“只能选第一个”）。</summary>
     private void RebuildOptions()
     {
         var presets = _settings.CustomTimePresets
@@ -164,7 +164,12 @@ public sealed class TimeRangePresetService
             .Where(o => o is not null)
             .Cast<TimeRangeOption>()
             .ToList();
-        _filters.UpdateTimeRangeOptions([.. presets, .. TimeRangeOption.BuiltIns, TimeRangeOption.Custom]);
+        if (presets.Count > 0)
+        {
+            presets[0].ShowPresetHeader = true;
+        }
+
+        _filters.UpdateTimeRangeOptions([.. TimeRangeOption.BuiltIns, TimeRangeOption.Custom, .. presets]);
     }
 
     /// <summary>投影 → 选项实例；null 条目与未知 Kind（settings.json 手改/旧版本）如实跳过返回 null。</summary>

@@ -877,13 +877,13 @@
         <Setter Property="Padding" Value="10"/>
         <Setter Property="MinWidth" Value="252"/>
         <Setter Property="MaxWidth" Value="340"/>
-        <Setter Property="MaxHeight" Value="520"/>
+        <Setter Property="MaxHeight" Value="660"/>
     </Style>
     <Style Selector="ListBox.time-range-list">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="0"/>
-        <Setter Property="MaxHeight" Value="320"/>
+        <Setter Property="MaxHeight" Value="460"/>
     </Style>
     <Style Selector="ListBox.time-range-list ListBoxItem">
         <Setter Property="Background" Value="Transparent"/>

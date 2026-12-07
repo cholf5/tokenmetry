@@ -47,6 +47,9 @@ public sealed class TimeRangeOption : INotifyPropertyChanged, IEquatable<TimeRan
     /// <summary>是否使用了用户名称（决定选择器里是否显示副行自动范围说明）。</summary>
     public bool HasUserName => UserName is not null;
 
+    /// <summary>选择器里是否在本行上方绘制「我的预设」分隔区（仅用户预设的第一行为 true）。</summary>
+    public bool ShowPresetHeader { get; set; }
+
     /// <inheritdoc/>
     public event PropertyChangedEventHandler? PropertyChanged;
 
