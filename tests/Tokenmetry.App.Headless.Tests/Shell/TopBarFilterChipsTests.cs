@@ -1,5 +1,6 @@
 using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -37,6 +38,7 @@ public class TopBarFilterChipsTests
         var window = new MainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
         Assert.Empty(vm.ActiveFilterChips);
         Assert.False(vm.HasActiveFilters);
@@ -59,6 +61,9 @@ public class TopBarFilterChipsTests
         filters.Device = device;
         filters.Host = host;
         Dispatcher.UIThread.RunJobs();
+        // 芯片是按 ItemsControl 生成的可视树：只跑 RunJobs 偶尔还没把容器测出来，
+        // 下面数按钮会在布局完成前读到 0（CI 上偶发失败）。
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
         Assert.Equal(5, vm.ActiveFilterCount);
         Assert.True(vm.HasActiveFilters);
