@@ -35,21 +35,27 @@
                                  SelectionChanged="OnRangeSelectionChanged">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="svc:TimeRangeOption">
-                                    <StackPanel Spacing="1">
+                                    <StackPanel>
                                         <!-- 用户预设的第一行顶部画分隔线 + 「我的预设」小标题；
-                                             其余行不占位。分隔线仍留在同一个可选中清单里，不引入第二个列表。 -->
-                                        <StackPanel IsVisible="{Binding ShowPresetHeader}" Spacing="4" Margin="0,2,0,4">
+                                             其余行不占位。分隔线仍留在同一个可选中清单里，不引入第二个列表。
+                                             选中/悬停底色只画在下面的档位行上（time-range-row），小标题与
+                                             分隔线不属于任何一行，不再跟着选中态一起变蓝。 -->
+                                        <StackPanel IsVisible="{Binding ShowPresetHeader}" Spacing="4" Margin="8,8,8,0">
                                             <Border Height="1" Background="{DynamicResource AppLineBrush}"
                                                     Margin="0,0,0,4"/>
                                             <TextBlock Classes="page-subtitle"
                                                        Text="{Binding TimeRangePresetsSection, Source={x:Static loc:Translations.Instance}}"/>
                                         </StackPanel>
-                                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
-                                        <!-- 只有用户命名过的预设才显示自动范围副行；内置档保持单行。 -->
-                                        <TextBlock Classes="page-subtitle"
-                                                   Text="{Binding AutoLabel}"
-                                                   IsVisible="{Binding HasUserName}"
-                                                   TextTrimming="CharacterEllipsis"/>
+                                        <Border Classes="time-range-row">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                                                <!-- 只有用户命名过的预设才显示自动范围副行；内置档保持单行。 -->
+                                                <TextBlock Classes="page-subtitle"
+                                                           Text="{Binding AutoLabel}"
+                                                           IsVisible="{Binding HasUserName}"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>

@@ -8,8 +8,10 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Tokenmetry.App.Controls;
+using Tokenmetry.App.Localization;
 using Tokenmetry.App.Services;
 using Tokenmetry.App.ViewModels;
 using Tokenmetry.Core.Models;
@@ -262,6 +264,54 @@ public class TimeRangePickerTests
 
         Assert.Equal(weekId, filters.TimeRange.Id);
         Assert.False(flyout.IsOpen);
+
+        window.Close();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>选中用户预设时，选中底色只覆盖档位行本身：同一列表项里的
+    /// 「我的预设」小标题与分隔线不跟着变蓝（旧版把标题画在可选中项内，整块都高亮）。</summary>
+    [AvaloniaFact]
+    public void Selected_preset_highlight_covers_option_row_not_section_header()
+    {
+        var filters = new FilterStateService();
+        var presets = new TimeRangePresetService(filters, new AppSettings(), new FakeStore());
+        presets.Load();
+        Assert.Null(presets.TryAdd(RelativeRangeSpec.Rolling(21), "冲刺", out var presetId));
+
+        var vm = new TimeRangePickerViewModel(filters, presets);
+        var picker = new TimeRangePicker { DataContext = vm };
+        var window = new Window { Content = picker };
+        window.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+        var flyout = OpenFlyout(picker);
+        var listBox = FindList(flyout);
+        var item = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>
+            c is ListBoxItem lbi && ((TimeRangeOption)lbi.DataContext!).Id == presetId));
+        item.IsSelected = true;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.False(flyout.IsOpen); // 选中常规档即收层
+
+        // 重开弹层检查选中态（收层后的控件不在视觉根下，资源解析不可靠）。
+        flyout = OpenFlyout(picker);
+        listBox = FindList(flyout);
+        item = Assert.IsType<ListBoxItem>(listBox.GetRealizedContainers().First(c =>
+            c is ListBoxItem lbi && ((TimeRangeOption)lbi.DataContext!).Id == presetId));
+        Assert.True(item.IsSelected);
+
+        // 整项底色透明：高亮不再铺满含小标题的整个列表项。
+        Assert.Equal(0, Assert.IsAssignableFrom<ISolidColorBrush>(item.Background).Color.A);
+
+        // 选中底色落在档位行（time-range-row）上。
+        var row = item.GetVisualDescendants().OfType<Border>()
+            .Single(b => b.Classes.Contains("time-range-row"));
+        Assert.True(Assert.IsAssignableFrom<ISolidColorBrush>(row.Background).Color.A > 0);
+
+        // 「我的预设」小标题在行 Border 之外，不属于高亮区域。
+        var headerText = item.GetVisualDescendants().OfType<TextBlock>()
+            .Single(t => t.Text == Translations.Instance.TimeRangePresetsSection);
+        Assert.DoesNotContain(headerText, row.GetVisualDescendants());
 
         window.Close();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

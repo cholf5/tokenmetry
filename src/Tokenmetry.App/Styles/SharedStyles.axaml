@@ -900,29 +900,46 @@
     </Style>
     <Style Selector="ListBox.time-range-list ListBoxItem">
         <Setter Property="Background" Value="Transparent"/>
-        <Setter Property="Padding" Value="8,6"/>
+        <!-- 行内缩进交给 item 模板里的 Border.time-range-row：用户预设第一项的「我的预设」
+             小标题与分隔线不在高亮行内，选中/悬停时只高亮档位行本身。 -->
+        <Setter Property="Padding" Value="0"/>
         <Setter Property="MinHeight" Value="0"/>
         <Setter Property="CornerRadius" Value="6"/>
     </Style>
-    <Style Selector="ListBox.time-range-list ListBoxItem:pointerover">
+    <!-- 档位行（item 模板内的可选中视觉）：尺寸等同旧版 ListBoxItem 的 8,6 内边距。 -->
+    <Style Selector="Border.time-range-row">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Padding" Value="8,6"/>
+        <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="ListBox.time-range-list ListBoxItem:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="ListBox.time-range-list ListBoxItem:pointerover Border.time-range-row">
         <Setter Property="Background" Value="{DynamicResource AppNavHoverBackgroundBrush}"/>
     </Style>
     <!-- 当前档位 = 选中态：与导航同一组 active 令牌，不再落回 Semi 默认选中底色 -->
     <Style Selector="ListBox.time-range-list ListBoxItem:selected">
-        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
     <Style Selector="ListBox.time-range-list ListBoxItem:selected:pointerover">
-        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="ListBox.time-range-list ListBoxItem:selected Border.time-range-row">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+    </Style>
+    <Style Selector="ListBox.time-range-list ListBoxItem:selected:pointerover Border.time-range-row">
+        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
     </Style>
     <!-- 模板级反制：同 data-table 选中态（Semi 条目模板可能直写 presenter 背景） -->
     <Style Selector="ListBox.time-range-list ListBoxItem:selected /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
     <Style Selector="ListBox.time-range-list ListBoxItem:selected:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource AppNavActiveForegroundBrush}"/>
     </Style>
     <!-- 弹层分区隔线（档位清单 | 自定义入口 | 管理入口）：1px 令牌画刷，不硬编码色值 -->
