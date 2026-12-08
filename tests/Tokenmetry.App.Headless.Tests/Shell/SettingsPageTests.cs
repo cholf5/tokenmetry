@@ -59,7 +59,7 @@ public class SettingsPageTests
         // 两行路径改为可选中（原先裸 TextBlock 连复制都做不到）。打开动作注入记录器，不真弹 Finder。
         string? opened = null;
         var vm = CreateViewModel(openDataFolder: path => opened = path);
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -87,7 +87,7 @@ public class SettingsPageTests
         // + settings 自动保存（持久化语义在 SettingsViewModelTests）。
         var manager = new FakeAutoStartManager();
         var vm = CreateViewModel(manager);
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -114,7 +114,7 @@ public class SettingsPageTests
         try
         {
             vm.SelectedTheme = SettingsViewModel.ThemeOptions.First(o => o.Value == "dark");
-            var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+            var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
@@ -215,7 +215,7 @@ public class SettingsPageTests
         // （对标 stupid-dict 的语言切换回归测试）。
         // 下拉选项为稳定实例 + RefreshLabel——重建 ItemsSource 会丢选中（Avalonia ComboBox 坑，见 VM 注释）。
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -263,7 +263,7 @@ public class SettingsPageTests
     {
         // 真实服务冒烟：DI 单例 VM（真实 AppPaths；偏好页不含数据源表 / 目录——那是数据与计价页）
         var vm = AppServices.Get<SettingsViewModel>();
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -282,7 +282,7 @@ public class SettingsPageTests
         // 求 Star 行：整句文案里的「Star」是句中链接（LinkTextBlock 拆句渲染 + 命中测试开仓库，
         // Avalonia 无内联 Hyperlink）。断言语言无关——全文与链接词都取自同一出处，链接目标取自 VM。
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -305,7 +305,7 @@ public class SettingsPageTests
         // 版面收口：「关于」按直觉落到设置页最下面（此前夹在本地路径与跨设备同步之间）；
         // 版本行改 SelectableTextBlock——报障时能直接选中复制版本号，不再靠手抄。
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -333,7 +333,7 @@ public class SettingsPageTests
         // S-004 版面收口：逐项说明从小字常驻改为悬停选项名本身（无图标）。断言——每项说明都挂在
         // 对应标签/开关的 ToolTip 上，且页面上不再有同文案的常驻 TextBlock（确实退场）。
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -383,7 +383,7 @@ public class SettingsPageTests
         // 只有 17px 行高，默认 Stretch 让 TextBlock 拉满整行、文字贴行顶——盒子居中但字形不在
         // 控件文字那一轴上。断言每行标签纵向居中（不拉伸），且盒子中心与同行控件中心对齐。
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -436,7 +436,7 @@ public class SettingsPageTests
                      (ThemeVariant.Dark, "settings-dark.png"),
                  })
         {
-            var window = new Window
+            var window = new TestWindow
             {
                 Width = 980,
                 Height = 900,

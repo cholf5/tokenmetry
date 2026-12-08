@@ -48,7 +48,7 @@ public class AgentChipCustomIconTests
             Child = new Panel { Children = { glyph, image } },
         };
 
-        var window = new Window { Width = 200, Height = 200, Content = chip };
+        var window = new TestWindow { Width = 200, Height = 200, Content = chip };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 

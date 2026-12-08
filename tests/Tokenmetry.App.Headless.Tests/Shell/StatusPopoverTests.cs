@@ -451,7 +451,7 @@ public class StatusPopoverTests
         vm.NoteAnomaly("今日成本是过去 7 日均值的 2.3 倍", 2.3m);
 
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show();
 
         // 徽章渲染在头部（Q-017：品牌/状态之后的应用级警示位，不再挤占 KPI 花费格）
@@ -492,7 +492,7 @@ public class StatusPopoverTests
         vm.NoteAnomaly("今日成本是过去 7 日均值的 2.3 倍", 2.3m);
 
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -539,7 +539,7 @@ public class StatusPopoverTests
         await vm.ReloadAsyncAt(T0);
 
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show();
 
         var texts = view.GetVisualDescendants().OfType<TextBlock>().ToList();
@@ -653,7 +653,7 @@ public class StatusPopoverTests
         var vm = new StatusPopoverViewModel(stub, null, new DateRangeService());
         await vm.ReloadAsync();
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show();
 
         var section = view.FindControl<StackPanel>("TopModelsSection");
@@ -695,7 +695,7 @@ public class StatusPopoverTests
         await vm.ReloadAsync();
 
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show(); // 触发首局布局
 
         var rows = view.GetVisualDescendants().OfType<Button>()
@@ -752,7 +752,7 @@ public class StatusPopoverTests
         await vm.ReloadAsync();
 
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show();
 
         var footer = view.GetVisualDescendants().OfType<Button>()
@@ -776,7 +776,7 @@ public class StatusPopoverTests
     {
         var vm = new StatusPopoverViewModel(null, null, null);
         var view = new StatusPopoverView { DataContext = vm };
-        var window = new Window { Content = view };
+        var window = new TestWindow { Content = view };
         window.Show(); // 挂树订阅 CurrentLanguage（B-007 挂树/脱树对称）
 
         var live = view.FindControl<TextBlock>("LiveTextBlock");

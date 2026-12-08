@@ -401,7 +401,7 @@ public class SiteShotsTests
                              (ThemeVariant.Dark, "dark"),
                          })
                 {
-                    var window = new Window
+                    var window = new TestWindow
                     {
                         Width = width,
                         Height = height,
@@ -566,7 +566,7 @@ public class SiteShotsTests
                              (ThemeVariant.Dark, "dark"),
                          })
                 {
-                    var owner = new Window { Width = 900, Height = 640, RequestedThemeVariant = variant };
+                    var owner = new TestWindow { Width = 900, Height = 640, RequestedThemeVariant = variant };
                     owner.Show();
                     Dispatcher.UIThread.RunJobs();
 

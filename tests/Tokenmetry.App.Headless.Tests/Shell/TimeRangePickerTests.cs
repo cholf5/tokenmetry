@@ -40,7 +40,7 @@ public class TimeRangePickerTests
         presets.Load();
         var vm = new TimeRangePickerViewModel(filters, presets);
         var picker = new TimeRangePicker { DataContext = vm };
-        var window = new Window { Content = picker };
+        var window = new TestWindow { Content = picker };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return (window, picker, vm, filters);
@@ -240,7 +240,7 @@ public class TimeRangePickerTests
 
         var vm = new TimeRangePickerViewModel(filters, presets);
         var picker = new TimeRangePicker { DataContext = vm };
-        var window = new Window { Content = picker };
+        var window = new TestWindow { Content = picker };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
@@ -281,7 +281,7 @@ public class TimeRangePickerTests
 
         var vm = new TimeRangePickerViewModel(filters, presets);
         var picker = new TimeRangePicker { DataContext = vm };
-        var window = new Window { Content = picker };
+        var window = new TestWindow { Content = picker };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 

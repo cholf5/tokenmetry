@@ -103,7 +103,7 @@ public class SemiThemeMigrationTests
     [AvaloniaFact]
     public void MainWindow_instantiates_under_Semi()
     {
-        var window = new MainWindow
+        var window = new TestMainWindow
         {
             DataContext = AppServices.Get<MainWindowViewModel>(),
         };

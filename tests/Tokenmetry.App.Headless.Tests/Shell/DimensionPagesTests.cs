@@ -598,7 +598,7 @@ public class DimensionPagesTests
         // 不对称"）；归零后竖向呼吸感由行模板内距上下等分承担，行高不变。
         var stub = new StubQueryService { Agents = FixtureAgents() };
         var shell = CreateShell(stub, new FilterStateService(), new StubToast());
-        var window = new MainWindow { DataContext = shell };
+        var window = new TestMainWindow { DataContext = shell };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -818,7 +818,7 @@ public class DimensionPagesTests
         // 字形/chip，右键等于「必须点在名字上」，透明底让空白区命中冒泡到行（真实输入管线验证）。
         var host = CreateModelsHost();
         var view = new ModelsView { DataContext = host.Vm };
-        var window = new Window { Width = 1180, Height = 860, Content = view };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -1065,7 +1065,7 @@ public class DimensionPagesTests
     {
         var host = CreateProjectsHost(isOpenablePath: path => path == "/work/alpha");
         var view = new ProjectsView { DataContext = host.Vm };
-        var window = new Window { Width = 1180, Height = 860, Content = view };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -1117,7 +1117,7 @@ public class DimensionPagesTests
     {
         var host = CreateProjectsHost(isOpenablePath: _ => true);
         var view = new ProjectsView { DataContext = host.Vm };
-        var window = new Window { Width = 1180, Height = 860, Content = view };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -1345,7 +1345,7 @@ public class DimensionPagesTests
                      (projects, new ProjectsView { DataContext = projects }),
                  })
         {
-            var window = new Window { Width = 1180, Height = 860, Content = view };
+            var window = new TestWindow { Width = 1180, Height = 860, Content = view };
             window.Show();
             Dispatcher.UIThread.RunJobs();
             Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -1372,7 +1372,7 @@ public class DimensionPagesTests
                          (ThemeVariant.Dark, "dark"),
                      })
             {
-                var window = new MainWindow
+                var window = new TestMainWindow
                 {
                     DataContext = AppServices.Get<MainWindowViewModel>(),
                     RequestedThemeVariant = variant,

@@ -26,7 +26,7 @@ public class WindowIconTests
     [AvaloniaFact]
     public void MainWindow_sets_window_icon_from_embedded_asset()
     {
-        var window = new MainWindow();
+        var window = new TestMainWindow();
         try
         {
             Assert.NotNull(window.Icon);

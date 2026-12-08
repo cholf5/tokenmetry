@@ -410,7 +410,7 @@ public class OverviewBottomTests
             projectActions: actions);
 
         var view = new OverviewView { DataContext = vm };
-        var window = new Window { Width = 1020, Height = 1160, Content = view };
+        var window = new TestWindow { Width = 1020, Height = 1160, Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

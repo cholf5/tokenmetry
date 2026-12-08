@@ -52,7 +52,7 @@ public class CloseToTrayBehaviorTests
     {
         var settings = new AppSettings();
         var store = new CountingSettingsStore();
-        var window = new MainWindow(settings, store);
+        var window = new TestMainWindow(settings, store);
         try
         {
             window.Show();
@@ -88,7 +88,7 @@ public class CloseToTrayBehaviorTests
     {
         var settings = new AppSettings();
         var store = new CountingSettingsStore();
-        var window = new MainWindow(settings, store);
+        var window = new TestMainWindow(settings, store);
         try
         {
             window.Show();
@@ -116,7 +116,7 @@ public class CloseToTrayBehaviorTests
     {
         var settings = new AppSettings();
         var store = new CountingSettingsStore();
-        var window = new MainWindow(settings, store);
+        var window = new TestMainWindow(settings, store);
         try
         {
             window.Show();
@@ -145,7 +145,7 @@ public class CloseToTrayBehaviorTests
     {
         var settings = new AppSettings { FirstCloseChoiceMade = true };
         var store = new CountingSettingsStore();
-        var window = new MainWindow(settings, store);
+        var window = new TestMainWindow(settings, store);
         try
         {
             window.Show();

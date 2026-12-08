@@ -147,7 +147,7 @@ public class TableColumnFitTests
 
     private static Window ShowPage(Control page, double width)
     {
-        var window = new Window { Width = width, Height = 800, Content = page };
+        var window = new TestWindow { Width = width, Height = 800, Content = page };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

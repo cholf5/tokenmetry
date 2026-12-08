@@ -226,7 +226,7 @@ public class PromoShotsTests
                     var view = new SharePosterView { DataContext = new SharePosterViewModel(data) };
 
                     var wide = c.Layout == SharePosterLayout.Landscape;
-                    var window = new Window
+                    var window = new TestWindow
                     {
                         Width = wide ? 1900 : 1120,
                         Height = wide ? 1000 : 1700,
@@ -281,7 +281,7 @@ public class PromoShotsTests
                         ShellPages.For(PageId.Overview), new FilterStateService(), stub);
                     Dispatcher.UIThread.RunJobs();
 
-                    var window = new Window
+                    var window = new TestWindow
                     {
                         Width = 1280,
                         Height = 1120,

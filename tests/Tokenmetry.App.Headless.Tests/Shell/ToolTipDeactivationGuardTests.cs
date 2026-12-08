@@ -76,7 +76,7 @@ public class ToolTipDeactivationGuardTests
     public void Tooltip_StaysOpen_WhenUnguardedWindowDeactivated()
     {
         var button = new Button { Width = 40, Height = 20 };
-        var window = new Window { Content = button, Width = 100, Height = 60 };
+        var window = new TestWindow { Content = button, Width = 100, Height = 60 };
         ToolTip.SetTip(button, "tooltip");
         window.Show();
         window.Activate();
@@ -97,7 +97,7 @@ public class ToolTipDeactivationGuardTests
     private static Window CreateGuardedWindow(out Button button)
     {
         button = new Button { Width = 40, Height = 20 };
-        var window = new Window { Content = button, Width = 100, Height = 60 };
+        var window = new TestWindow { Content = button, Width = 100, Height = 60 };
         ToolTip.SetTip(button, "tooltip");
         ToolTipDeactivationGuard.Attach(window);
         return window;

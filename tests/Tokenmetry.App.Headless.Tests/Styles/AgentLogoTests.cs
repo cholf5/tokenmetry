@@ -185,7 +185,7 @@ public class AgentLogoTests
         var glyph = new TextBlock();
         var logo = new Image { Classes = { "agent-logo" } };
         var border = new Border { Classes = { slotClass }, Child = new Panel { Children = { glyph, logo } } };
-        var window = new Window { Width = 200, Height = 100, Content = border };
+        var window = new TestWindow { Width = 200, Height = 100, Content = border };
         window.Show(); // 挂入视觉树触发样式应用
         Dispatcher.UIThread.RunJobs();
 

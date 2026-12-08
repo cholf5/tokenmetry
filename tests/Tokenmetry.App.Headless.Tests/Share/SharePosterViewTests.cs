@@ -258,7 +258,7 @@ public class SharePosterViewTests
         var data = SharePosterSnapshot.Build(request, daily, [], [], [], sessionCount: 2);
         var vm = new SharePosterViewModel(data);
         var view = new SharePosterView { DataContext = vm };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1200,
             Height = 1500,
@@ -899,7 +899,7 @@ public class SharePosterViewTests
     {
         // FollowApp = 不钉主题（RequestedThemeVariant 为 null），应用切明暗时海报与投影跟着变
         var view = new SharePosterView { DataContext = ViewModel(theme: SharePosterTheme.FollowApp) };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1120,
             Height = 1700,

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -48,10 +49,42 @@ public class AppShellTests
             AppServices.Get<IToastService>(),
             AppServices.Get<Core.Services.PricingEngine>());
 
+    /// <summary>
+    /// 回归锁：外壳 VM 只被自己的窗口/筛选实例引用，不能由 Translations / UpdateService 等
+    /// 进程级单例钉住。2026-12-08 OOM 事故里每一只旧外壳都沿语言切换订阅活到了套件结束。
+    /// </summary>
+    [AvaloniaFact]
+    public void Shell_viewmodel_is_collectable_after_dispose()
+    {
+        var weak = CreateAndReleaseShell();
+
+        // 构造期有 LoadFilterOptionsAsync / Overview.LoadAsync 两条 fire-and-forget 查询：
+        // 等它们的续体在 UI 线程跑完，排除「在途任务」这个合法瞬态根，再断言不是被单例钉死。
+        for (var i = 0; i < 100 && weak.IsAlive; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(weak.IsAlive, "外壳 VM 释放后不应被进程级单例事件钉死");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateAndReleaseShell()
+    {
+        var vm = CreateIsolatedShellViewModel();
+        vm.Dispose();
+        return new WeakReference(vm);
+    }
+
     [AvaloniaFact]
     public void Shell_has_two_columns_with_topbar_and_sidebar()
     {
-        var window = new MainWindow { DataContext = AppServices.Get<MainWindowViewModel>() };
+        var window = new TestMainWindow { DataContext = AppServices.Get<MainWindowViewModel>() };
         window.Show(); // 挂入视觉树触发模板应用（GetVisualDescendants 需要）
         Dispatcher.UIThread.RunJobs();
 
@@ -85,7 +118,7 @@ public class AppShellTests
     public void Navigation_selection_swaps_current_page_and_updates_active_state()
     {
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow { DataContext = vm };
+        var window = new TestMainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -235,7 +268,7 @@ public class AppShellTests
     public void Topbar_contains_time_range_filter_entry_data_status_and_settings_entry()
     {
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow { DataContext = vm };
+        var window = new TestMainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -312,7 +345,7 @@ public class AppShellTests
         var vm = CreateIsolatedShellViewModel();
         var filters = vm.Filters;
         filters.IsSyncEnabled = true;
-        var window = new MainWindow { DataContext = vm, Width = 960, Height = 640 };
+        var window = new TestMainWindow { DataContext = vm, Width = 960, Height = 640 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -384,7 +417,7 @@ public class AppShellTests
         // P1-10：「ANALYTICS」是 9px 全大写英文眉标（原型遗留），中文界面里突兀、且不承载信息。
         // 品牌块只保留 app 图标 + Tokenmetry 字标。
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow { DataContext = vm };
+        var window = new TestMainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -402,7 +435,7 @@ public class AppShellTests
     public void MainWindow_at_minimum_size_keeps_two_columns_intact()
     {
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow
+        var window = new TestMainWindow
         {
             DataContext = vm,
             Width = 960, // MinWidth
@@ -440,7 +473,7 @@ public class AppShellTests
         try
         {
             var vm = CreateIsolatedShellViewModel();
-            var window = new MainWindow { DataContext = vm };
+            var window = new TestMainWindow { DataContext = vm };
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
@@ -508,7 +541,7 @@ public class AppShellTests
     public void Keyboard_arrow_keys_move_navigation_selection()
     {
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow { DataContext = vm };
+        var window = new TestMainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -539,7 +572,7 @@ public class AppShellTests
         // 五个维度下拉收在筛选弹层里（独立焦点域），弹层打开后首个下拉可聚焦。
         // （可视焦点 ring 的观感属 Semi 控件模板 + 真机复核范畴，headless 只锁遍历可达性）。
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow { DataContext = vm };
+        var window = new TestMainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -605,7 +638,7 @@ public class AppShellTests
                      (ThemeVariant.Dark, "app-shell-dark.png"),
                  })
         {
-            var window = new MainWindow
+            var window = new TestMainWindow
             {
                 DataContext = AppServices.Get<MainWindowViewModel>(),
                 RequestedThemeVariant = variant,

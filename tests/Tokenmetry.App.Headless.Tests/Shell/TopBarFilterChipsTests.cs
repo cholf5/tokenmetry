@@ -45,7 +45,7 @@ public class TopBarFilterChipsTests
 
         var filters = new FilterStateService();
         var vm = CreateShell(filters);
-        var window = new MainWindow { DataContext = vm };
+        var window = new TestMainWindow { DataContext = vm };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

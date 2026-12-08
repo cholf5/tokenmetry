@@ -106,7 +106,7 @@ public class TrayServiceTests : IDisposable
     [AvaloniaFact]
     public void User_close_hides_window_to_tray_and_allows_recall()
     {
-        var window = new MainWindow();
+        var window = new TestMainWindow();
         window.Show();
         Assert.True(window.IsVisible);
 

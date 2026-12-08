@@ -48,7 +48,7 @@ public class SharePosterExporterTests
     {
         // 位图生命周期回归锁：剪贴板在 Windows/X11 上是延迟提供，调用返回即 Dispose 会让粘贴为空。
         // headless 剪贴板读回路径能抓到「贴出去的是空位图」这类错误。
-        var window = new Window { Width = 64, Height = 64 };
+        var window = new TestWindow { Width = 64, Height = 64 };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
@@ -82,7 +82,7 @@ public class SharePosterExporterTests
             sessionCount: 12);
 
         var view = new SharePosterView { DataContext = new SharePosterViewModel(data) };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1120,
             Height = 1700,
@@ -114,7 +114,7 @@ public class SharePosterExporterTests
             sessionCount: 12);
 
         var view = new SharePosterView { DataContext = new SharePosterViewModel(data) };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1120,
             Height = 1700,
@@ -158,7 +158,7 @@ public class SharePosterExporterTests
             sessionCount: 12);
 
         var view = new SharePosterView { DataContext = new SharePosterViewModel(data) };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1900,
             Height = 1000,
@@ -209,7 +209,7 @@ public class SharePosterExporterTests
                 sessionCount: 12);
 
             var view = new SharePosterView { DataContext = new SharePosterViewModel(data) };
-            var window = new Window
+            var window = new TestWindow
             {
                 Width = 1900,
                 Height = 1400,

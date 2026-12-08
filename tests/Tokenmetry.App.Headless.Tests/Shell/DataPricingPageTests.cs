@@ -142,7 +142,7 @@ public class DataPricingPageTests
         // ZCode 已注册未扫描 → 诚实"尚未扫描"
 
         var vm = CreateViewModel(reader: reader);
-        var window = new Window { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -196,7 +196,7 @@ public class DataPricingPageTests
     public void Caliber_area_renders_explanatory_rows_without_fake_switches()
     {
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -229,7 +229,7 @@ public class DataPricingPageTests
         reader.RegisterProgress("Claude Code", new IngestionScanProgress("Claude Code", 3200, 16403, Now));
 
         var vm = CreateViewModel(reader: reader);
-        var window = new Window { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -272,7 +272,7 @@ public class DataPricingPageTests
             return true;
         });
 
-        var window = new Window { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -306,7 +306,7 @@ public class DataPricingPageTests
     {
         // 真实服务冒烟：DI 单例 VM（真实注册表，19 个注册数据源；扫描快照随本机 facts 而定）
         var vm = AppServices.Get<DataPricingViewModel>();
-        var window = new Window { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -353,7 +353,7 @@ public class DataPricingPageTests
         // 页面直绑 Translations 的串在语言切换后实时重译（无重启）——本页无语言下拉，
         // 重译由 Translations 信号驱动（VM 直订阅，与设置页选中语言驱动的路径殊途同归）。
         var vm = CreateViewModel();
-        var window = new Window { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 720, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -387,7 +387,7 @@ public class DataPricingPageTests
         // （Text 逐键双向绑定到 VM——本功能交互的关键路径）→ 添加规则落行 + 空态消失。
         var vm = CreateViewModel(query: new StubAliasQuery());
 
-        var window = new Window { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -439,7 +439,7 @@ public class DataPricingPageTests
     {
         var vm = CreateViewModel(catalog: new ModelCatalog());
 
-        var window = new Window { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -477,7 +477,7 @@ public class DataPricingPageTests
         // 定案二端到端：行上「编辑」→ 弹层可见 + ID 框预填 + 自动聚焦（真实用户流，不手动补焦点）；
         // Esc 自弹层内焦点元素冒泡到 overlay 关闭。
         var vm = CreateViewModel(catalog: new ModelCatalog());
-        var window = new Window { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -524,7 +524,7 @@ public class DataPricingPageTests
         Assert.True(vm.HasPendingAliasReveal);
 
         var view = new DataPricingView { DataContext = vm }; // DataContext 先于挂树就绪（同跨页时序）
-        var window = new Window { Width = 960, Height = 620, Content = view };
+        var window = new TestWindow { Width = 960, Height = 620, Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -553,7 +553,7 @@ public class DataPricingPageTests
     {
         // 与焦点无关的兜底关闭路径（定案二）：点遮罩空白处关闭，点到弹层卡片内部不误关。
         var vm = CreateViewModel(catalog: new ModelCatalog());
-        var window = new Window { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -583,7 +583,7 @@ public class DataPricingPageTests
         // 定案三端到端锁：全新 AppSettings（无用户条目）——目录里所有行 CanRemove=false，
         // 可视树内不出现任何可见的「移除覆盖」按钮（隐藏不摘除，按钮仍挂在行模板里）。
         var vm = CreateViewModel(catalog: new ModelCatalog());
-        var window = new Window { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
+        var window = new TestWindow { Width = 980, Height = 900, Content = new DataPricingView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -622,7 +622,7 @@ public class DataPricingPageTests
                      (ThemeVariant.Dark, "data-pricing-dark.png"),
                  })
         {
-            var window = new Window
+            var window = new TestWindow
             {
                 Width = 980,
                 Height = 900,

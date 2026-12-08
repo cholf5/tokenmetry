@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Tokenmetry.App.Common;
 using Tokenmetry.App.Localization;
 using Tokenmetry.App.Update;
 using Tokenmetry.Core.Abstractions;
@@ -38,11 +39,23 @@ public sealed class SyncStateService : IDisposable
     private int _consecutiveFailures;
     private long _lastAttemptUtcTicks;
 
-    /// <summary>设备清单/同步状态变化（每轮收尾、开关、改名）后触发；订阅方自行调度 UI 线程。</summary>
-    public event Action? Changed;
+    /// <summary>设备清单/同步状态变化（每轮收尾、开关、改名）后触发；订阅方自行调度 UI 线程。弱引用：设置页重建后不被单例钉死。</summary>
+    public event Action? Changed
+    {
+        add => _changed.Add(value);
+        remove => _changed.Remove(value);
+    }
 
-    /// <summary>本轮从远端采纳的设置 key（settings-sync 设计 §5.3）；订阅方自行调度 UI 线程热应用。</summary>
-    public event Action<IReadOnlyList<string>>? SettingsApplied;
+    private readonly WeakActionEvent _changed = new();
+
+    /// <summary>本轮从远端采纳的设置 key（settings-sync 设计 §5.3）；订阅方自行调度 UI 线程热应用。弱引用：设置页重建后不被单例钉死。</summary>
+    public event Action<IReadOnlyList<string>>? SettingsApplied
+    {
+        add => _settingsApplied.Add(value);
+        remove => _settingsApplied.Remove(value);
+    }
+
+    private readonly WeakActionEvent<IReadOnlyList<string>> _settingsApplied = new();
 
     /// <summary>
     /// 首同步待用户裁决的冲突 key（settings-sync 审查 #3；空 = 无冲突）。
@@ -136,7 +149,7 @@ public sealed class SyncStateService : IDisposable
                 }
 
                 LastError = Translations.Instance.SyncCredentialsRequired;
-                Changed?.Invoke();
+                _changed.Raise();
                 return;
             }
 
@@ -145,7 +158,7 @@ public sealed class SyncStateService : IDisposable
             _ = RunCoreAsync(ct); // 首轮后台跑，不阻塞启动序列
         }
 
-        Changed?.Invoke();
+        _changed.Raise();
     }
 
     /// <summary>开启同步：持久化配置、建后端、注册本机设备、立即跑一轮并启动定时器。</summary>
@@ -199,7 +212,7 @@ public sealed class SyncStateService : IDisposable
 
         StartTimer();
         await RunCoreAsync(ct);
-        Changed?.Invoke();
+        _changed.Raise();
     }
 
     /// <summary>关闭同步（A12）：停定时器、停后端；远端行保留，再开启增量续拉。</summary>
@@ -211,7 +224,7 @@ public sealed class SyncStateService : IDisposable
         StopTimer();
         _backend = null; // G3：关闭后零出站——唯一的出站句柄失效
         ClearRelayVersion();
-        Changed?.Invoke();
+        _changed.Raise();
         await Task.CompletedTask;
     }
 
@@ -225,7 +238,7 @@ public sealed class SyncStateService : IDisposable
             await _backend!.RenameDeviceAsync(LocalDeviceId, name, ct);
         }
 
-        Changed?.Invoke();
+        _changed.Raise();
     }
 
     /// <summary>
@@ -246,7 +259,7 @@ public sealed class SyncStateService : IDisposable
         }
 
         await _store.DeleteRemoteDeviceDataAsync(deviceId, ct);
-        Changed?.Invoke();
+        _changed.Raise();
     }
 
     /// <summary>读本账号排行榜偏好（透传后端；displayName = 生效名：自定义 ?? 默认）。同步未连接时抛 InvalidOperationException。</summary>
@@ -270,7 +283,7 @@ public sealed class SyncStateService : IDisposable
         }
 
         await RunCoreAsync(ct);
-        Changed?.Invoke();
+        _changed.Raise();
     }
 
     /// <summary>
@@ -288,7 +301,7 @@ public sealed class SyncStateService : IDisposable
         _settings.SettingsSyncFirstSyncPolicy = policy;
         await _settingsStore.SaveAsync(_settings, ct);
         await RunCoreAsync(ct);
-        Changed?.Invoke();
+        _changed.Raise();
     }
 
     /// <summary>
@@ -380,7 +393,7 @@ public sealed class SyncStateService : IDisposable
 
         Volatile.Write(ref _syncing, 1);
         Volatile.Write(ref _lastAttemptUtcTicks, _clock().UtcTicks);
-        Changed?.Invoke();
+        _changed.Raise();
         try
         {
             var engine = new SyncEngine(_store, () => _backend);
@@ -402,7 +415,7 @@ public sealed class SyncStateService : IDisposable
                     PendingFirstSyncConflictKeys = Array.Empty<string>();
                     if (outcome.Applied.Count > 0)
                     {
-                        SettingsApplied?.Invoke(outcome.Applied);
+                        _settingsApplied.Raise(outcome.Applied);
                     }
                 }
             }
@@ -437,7 +450,7 @@ public sealed class SyncStateService : IDisposable
         finally
         {
             Volatile.Write(ref _syncing, 0);
-            Changed?.Invoke();
+            _changed.Raise();
         }
     }
 }

@@ -245,7 +245,7 @@ public class DesignTokenTests
 
         var text = new TextBlock { Text = "tnum 0123456789" };
         var numeric = new TextBlock { Classes = { "table-num" }, Text = "1,234" };
-        var window = new Window { Content = new StackPanel { Children = { text, numeric } } };
+        var window = new TestWindow { Content = new StackPanel { Children = { text, numeric } } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -288,7 +288,7 @@ public class DesignTokenTests
         var panel = new Border { Classes = { "panel" } };
         var kpi = new Border { Classes = { "kpi" } };
         var chip = new Border { Classes = { "chip" }, Child = new TextBlock { Text = "claude-code" } };
-        var window = new Window
+        var window = new TestWindow
         {
             RequestedThemeVariant = ThemeVariant.Dark,
             Content = new StackPanel { Children = { panel, kpi, chip } },
@@ -316,7 +316,7 @@ public class DesignTokenTests
     public void Mini_progress_bar_fills_track_by_value()
     {
         var bar = new ProgressBar { Classes = { "mini" }, Width = 300, Value = 40 };
-        var window = new Window { Content = bar, Width = 400, Height = 200 };
+        var window = new TestWindow { Content = bar, Width = 400, Height = 200 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -343,7 +343,7 @@ public class DesignTokenTests
         // Q-002 跨页统一：数据表行（共享 data-table 类，原 rank-table/session-table 收编）
         // hover 底色 = AppNavHoverBackgroundBrush（原型 tr:hover #17253a 同源令牌，与外壳导航一致）。
         var listBox = new ListBox { Classes = { "data-table" }, ItemsSource = new[] { "a", "b" } };
-        var window = new Window { Width = 400, Height = 300, Content = listBox };
+        var window = new TestWindow { Width = 400, Height = 300, Content = listBox };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -366,7 +366,7 @@ public class DesignTokenTests
         // 选中态覆盖（2026-10-29）：此前只定义了 hover，选中行落回 Semi 默认选中底色
         //（与令牌不同源）。当前行 = 导航 active 档，hover 不得覆盖选中。
         var listBox = new ListBox { Classes = { "data-table" }, ItemsSource = new[] { "a", "b" } };
-        var window = new Window { Width = 400, Height = 300, Content = listBox };
+        var window = new TestWindow { Width = 400, Height = 300, Content = listBox };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -389,7 +389,7 @@ public class DesignTokenTests
     [AvaloniaFact]
     public void Toast_service_shows_notification_card_in_host_window()
     {
-        var window = new Window { Width = 400, Height = 300 };
+        var window = new TestWindow { Width = 400, Height = 300 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -406,7 +406,7 @@ public class DesignTokenTests
     [AvaloniaFact]
     public async Task Toast_from_background_thread_is_marshaled_to_ui_thread()
     {
-        var window = new Window { Width = 400, Height = 300 };
+        var window = new TestWindow { Width = 400, Height = 300 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -442,7 +442,7 @@ public class DesignTokenTests
                      (ThemeVariant.Dark, (IBrush)darkBg!, "style-preview-dark.png"),
                  })
         {
-            var window = new Window
+            var window = new TestWindow
             {
                 Width = 880,
                 Height = 720,
@@ -760,7 +760,7 @@ public class DesignTokenTests
                 service.Apply(palette.Id, mode);
                 // system 档在窗口显式定档（App 级 Default 的实际解析随宿主，预览只要亮/暗两张确定图）
                 var variant = mode == "dark" ? ThemeVariant.Dark : ThemeVariant.Light;
-                var window = new Window
+                var window = new TestWindow
                 {
                     Width = 880,
                     Height = 720,

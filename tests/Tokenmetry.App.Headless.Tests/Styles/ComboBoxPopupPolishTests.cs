@@ -236,7 +236,7 @@ public class ComboBoxPopupPolishTests
             ItemTemplate = new FuncDataTemplate<string>((text, _) => new TextBlock { Text = text }, true),
         };
         var button = new Button { Content = "outside", Margin = new Thickness(0, 200, 0, 0) };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 480,
             Height = 360,
@@ -427,7 +427,7 @@ public class ComboBoxPopupPolishTests
             ItemTemplate = new FuncDataTemplate<string>(
                 (text, _) => new TextBlock { Text = text }, true),
         };
-        var window = new Window { Width = 480, Height = 360, Content = combo };
+        var window = new TestWindow { Width = 480, Height = 360, Content = combo };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -446,7 +446,7 @@ public class ComboBoxPopupPolishTests
                 (text, _) => new TextBlock { Text = text }, true),
         };
         var next = new TextBox { Width = 160 };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 480,
             Height = 360,

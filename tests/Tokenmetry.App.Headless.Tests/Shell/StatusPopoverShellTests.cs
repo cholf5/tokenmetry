@@ -262,7 +262,7 @@ public class StatusPopoverShellTests : IDisposable
             return; // 底缘锚点只在 Windows 分支；macOS / 回落的顶缘锚定天然不受高度增长影响
         }
 
-        var main = new MainWindow();
+        var main = new TestMainWindow();
         var area = main.Screens.Primary!.WorkingArea;
         var anchor = new PixelPoint(area.X + area.Width - 30, area.Y + area.Height - 20);
         var stub = new GatedQueryService();
@@ -307,7 +307,7 @@ public class StatusPopoverShellTests : IDisposable
         // B-022 回归锁：首显闪动的根因是「Show 时 VM 还是空态（约 420 DIP），查询回来才撑高」。
         // 预热先装好数据后首帧即最终高度——用例让 Show 的重查挂起：若预热没生效，放行后窗口
         // 会从空态长高，下面的尺寸不变断言即失败。
-        var main = new MainWindow();
+        var main = new TestMainWindow();
         var stub = new GatedQueryService { GateEnabled = false }; // 预热查询立即返回
         var controller = new StatusPopoverController(main, null, stub, null, new DateRangeService());
 

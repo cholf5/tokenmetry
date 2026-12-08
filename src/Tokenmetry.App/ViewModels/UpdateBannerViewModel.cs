@@ -18,7 +18,7 @@ namespace Tokenmetry.App.ViewModels;
 /// 横幅常驻、可「稍后」，用户在处理完手头的事之后自然会看到。发现新版本时会话会自动唤回
 /// 主窗（App 订阅 UpdateService.Changed），所以横幅不会被埋在一个隐藏窗口里。
 /// </summary>
-public partial class UpdateBannerViewModel : ViewModelBase
+public partial class UpdateBannerViewModel : ViewModelBase, IDisposable
 {
     private readonly UpdateService _service;
     private CancellationTokenSource? _downloadCancellation;
@@ -309,4 +309,16 @@ public partial class UpdateBannerViewModel : ViewModelBase
     }
 
     private void Hide() => IsVisible = false;
+
+    /// <summary>
+    /// 外壳 VM 释放时退订更新服务并取消在途下载。UpdateService 是应用级单例，横幅随外壳重建，
+    /// 不退订会让每只旧横幅都被单例事件钉住。
+    /// </summary>
+    public void Dispose()
+    {
+        _service.Changed -= OnServiceChanged;
+        _downloadCancellation?.Cancel();
+        _downloadCancellation?.Dispose();
+        _downloadCancellation = null;
+    }
 }

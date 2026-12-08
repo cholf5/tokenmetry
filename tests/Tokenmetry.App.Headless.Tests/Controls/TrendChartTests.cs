@@ -1445,7 +1445,7 @@ public class TrendChartTests
             DailyPoints = ChartTestHelpers.DailyPoints30(),
             ChartFontScale = 2.0,
         };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 640,
             Height = 300,
@@ -1473,7 +1473,7 @@ public class TrendChartTests
             DailyPoints = ChartTestHelpers.DailyPoints30(),
             ShowPeakAnnotation = true,
         };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 640,
             Height = 300,
@@ -1496,7 +1496,7 @@ public class TrendChartTests
             Mode = TrendChartMode.DailyTokens,
             DailyPoints = ChartTestHelpers.DailyPoints30(),
         };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 640,
             Height = 300,

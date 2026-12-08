@@ -148,7 +148,7 @@ public sealed class PluginSectionTests
 
     private static Window Show(Control content)
     {
-        var window = new Window { Width = 1100, Height = 1200, Content = content };
+        var window = new TestWindow { Width = 1100, Height = 1200, Content = content };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

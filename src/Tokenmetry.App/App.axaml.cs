@@ -181,6 +181,9 @@ public partial class App : Application
             // A-0：真正退出（托盘「退出」/ OS 会话结束）经生命周期正常收尾——Exit 在两种
             // shutdown 路径都会触发，此处停掉后台刷新定时器（替代此前 Environment.Exit 的跳过）。
             desktop.Exit += (_, _) => refreshService.Stop();
+            // 外壳 VM 也在这里收口：退订全局筛选/语言切换、取消时间轴查询、释放当前页与更新横幅。
+            // 窗口真正关闭时 OnClosed 已做一次（Dispose 幂等），这里覆盖托盘退出/自更新重启路径。
+            desktop.Exit += (_, _) => (mainWindowViewModel as IDisposable)?.Dispose();
             // 释放插件宿主进程（托盘退出 / desktop.Shutdown / 自更新重启共用此生命周期点）：
             // 每个插件一个常驻子进程，不显式结束会残留到下次启动。
             desktop.Exit += (_, _) => DependencyInjection.AppServices.ShutdownPluginHost();

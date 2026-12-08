@@ -164,6 +164,16 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// 真正关闭（应用退出 / 非用户关窗原因）时释放外壳 VM：退订全局单例事件、停时间轴查询、
+    /// 释放更新横幅与当前页。缩到托盘的「用户关窗」在 OnClosing 已被取消，不会走到这里。
+    /// </summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        (DataContext as IDisposable)?.Dispose();
+        base.OnClosed(e);
+    }
+
+    /// <summary>
     /// 分享海报（P5b）：按当前筛选备数据，再开独立模态窗口。总览页页头按钮只发请求
     /// （<see cref="ViewModels.MainWindowViewModel.SharePosterRequested"/>），窗口与 TopLevel 在这一层。
     /// 数据查询失败时 VM 已弹 toast 并返回 null，这里不重复报错。

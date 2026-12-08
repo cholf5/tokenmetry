@@ -237,7 +237,7 @@ public class StartupInitializationTests
     public void Initializing_overlay_visibility_follows_view_model()
     {
         var (shell, _) = CreateShell();
-        var window = new MainWindow { DataContext = shell };
+        var window = new TestMainWindow { DataContext = shell };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 

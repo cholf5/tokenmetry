@@ -122,7 +122,7 @@ public class IconResourceTests
                 Data = (Geometry)geometry!,
                 Foreground = Brushes.Red,
             };
-            var window = new Window { Content = new Border { Width = 30, Height = 30, Child = icon } };
+            var window = new TestWindow { Content = new Border { Width = 30, Height = 30, Child = icon } };
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
@@ -162,7 +162,7 @@ public class IconResourceTests
             Data = (Geometry)geometry!,
             Foreground = Brushes.Red,
         };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 32,
             Height = 32,
@@ -234,7 +234,7 @@ public class IconResourceTests
         {
             var icon = new AvaloniaPathIcon { Classes = { "app-icon" } };
             PageIcon.SetIcon(icon, descriptor.Icon);
-            var window = new Window { Content = icon };
+            var window = new TestWindow { Content = icon };
             window.Show();
             Dispatcher.UIThread.RunJobs();
 

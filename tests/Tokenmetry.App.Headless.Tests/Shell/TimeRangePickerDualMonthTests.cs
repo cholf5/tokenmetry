@@ -94,7 +94,7 @@ public class TimeRangePickerDualMonthTests
         var query = withQuery ? new FakeQueryService { Daily = daily ?? [] } : null;
         var vm = new TimeRangePickerViewModel(filters, presets: null, usageQuery: query);
         var picker = new TimeRangePicker { DataContext = vm };
-        var window = new Window { Content = picker };
+        var window = new TestWindow { Content = picker };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return (window, picker, vm, filters, query);

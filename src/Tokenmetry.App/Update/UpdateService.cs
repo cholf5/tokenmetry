@@ -3,6 +3,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Diagnostics;
+using Tokenmetry.App.Common;
 using Tokenmetry.App.Services;
 using Tokenmetry.Core.Models;
 
@@ -133,14 +134,26 @@ public sealed class UpdateService
     /// <summary>启动时对上次更新的解读：Upgraded → 界面提示「已更新到 vX」；ApplyFailed → 提示可恢复备份。</summary>
     public UpdateStartupNotice StartupNotice { get; }
 
-    /// <summary>状态变化通知（可能在任意线程触发——订阅方自行 marshal 到 UI 线程）。</summary>
-    public event Action? Changed;
+    /// <summary>状态变化通知（可能在任意线程触发——订阅方自行 marshal 到 UI 线程）。弱引用：设置页/横幅重建后不被单例钉死。</summary>
+    public event Action? Changed
+    {
+        add => _changed.Add(value);
+        remove => _changed.Remove(value);
+    }
+
+    private readonly WeakActionEvent _changed = new();
 
     /// <summary>本进程是 Windows 安装目录里的副本（而不是解压出来的便携版）——升级走安装器静默升级。</summary>
     public bool CanSilentUpgrade => _windowsInstalledCopy;
 
-    /// <summary>文件已替换、应该重启了。订阅方负责走正常生命周期退出（跳过则新旧实例抢互斥量）。</summary>
-    public event Action? RestartRequested;
+    /// <summary>文件已替换、应该重启了。订阅方负责走正常生命周期退出（跳过则新旧实例抢互斥量）。弱引用：只被 App 生命周期订阅。</summary>
+    public event Action? RestartRequested
+    {
+        add => _restartRequested.Add(value);
+        remove => _restartRequested.Remove(value);
+    }
+
+    private readonly WeakActionEvent _restartRequested = new();
 
     /// <summary>发现新版本时浏览器打开的页面：优先这次检查结果的 URL，退回 Release 列表页。</summary>
     public void OpenReleasePage() => _openUrl(
@@ -257,7 +270,7 @@ public sealed class UpdateService
             }
         }
 
-        RestartRequested?.Invoke();
+        _restartRequested.Raise();
     }
 
     /// <summary>
@@ -375,6 +388,6 @@ public sealed class UpdateService
     {
         State = state;
         LastResult = result;
-        Changed?.Invoke();
+        _changed.Raise();
     }
 }

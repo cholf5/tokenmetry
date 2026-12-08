@@ -170,7 +170,7 @@ public class ModelLogoTests
         var logo = new Image { Classes = { "model-logo" } };
         var fallback = new AvaloniaPathIcon { Classes = { "app-icon", "model-fallback" } };
         var border = new Border { Classes = { "model-chip" }, Child = new Panel { Children = { glyph, logo, fallback } } };
-        var window = new Window { Width = 200, Height = 100, Content = border };
+        var window = new TestWindow { Width = 200, Height = 100, Content = border };
         window.Show(); // 挂入视觉树触发样式应用
         Dispatcher.UIThread.RunJobs();
 
@@ -209,7 +209,7 @@ public class ModelLogoTests
             Data = (Geometry)geometry!,
         };
         var border = new Border { Classes = { "model-chip", "model-generic" }, Child = fallback };
-        var window = new Window { Content = border };
+        var window = new TestWindow { Content = border };
         window.Show(); // 挂入视觉树触发样式应用（model-chip 定尺寸 + generic 显隐）
         Dispatcher.UIThread.RunJobs();
 

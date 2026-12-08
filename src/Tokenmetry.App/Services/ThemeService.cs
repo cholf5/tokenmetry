@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Styling;
+using Tokenmetry.App.Common;
 
 namespace Tokenmetry.App.Services;
 
@@ -32,7 +33,14 @@ public sealed class ThemeService : IThemeService
 
     public string AppliedPaletteId { get; private set; } = ThemePaletteCatalog.DefaultPaletteId;
 
-    public event EventHandler? Applied;
+    /// <summary>画板/模式应用完成。弱引用：控件重建后即使忘记退订也不会被应用级单例钉死。</summary>
+    public event EventHandler? Applied
+    {
+        add => _applied.Add(value);
+        remove => _applied.Remove(value);
+    }
+
+    private readonly WeakEventHandler _applied = new();
 
     public void Apply(string? palettePreference, string? modePreference)
     {
@@ -71,7 +79,7 @@ public sealed class ThemeService : IThemeService
             ? ParseVariant(palette.Modes[0])
             : ParseVariant(modePreference) ?? ThemeVariant.Default;
 
-        Applied?.Invoke(this, EventArgs.Empty);
+        _applied.Raise(this, EventArgs.Empty);
     }
 
     private static ThemeVariant? ParseVariant(string? mode) => mode switch

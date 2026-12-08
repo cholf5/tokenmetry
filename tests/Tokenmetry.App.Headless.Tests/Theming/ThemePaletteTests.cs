@@ -139,7 +139,7 @@ public class ThemePaletteTests
 
             // 海报子树：ThemeScope 不再本地合入 Tokens，App* 查找落到 Application 的画板字典
             var view = new SharePosterView();
-            var window = new Window
+            var window = new TestWindow
             {
                 Width = 400,
                 Height = 400,

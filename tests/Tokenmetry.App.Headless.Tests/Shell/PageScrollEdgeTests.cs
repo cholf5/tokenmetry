@@ -42,7 +42,7 @@ public class PageScrollEdgeTests
     public void Page_scroll_surfaces_reach_window_right_edge_with_content_inset_self_held()
     {
         var vm = CreateIsolatedShellViewModel();
-        var window = new MainWindow { DataContext = vm, Width = 960, Height = 640 };
+        var window = new TestMainWindow { DataContext = vm, Width = 960, Height = 640 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         var windowWidth = window.ClientSize.Width;

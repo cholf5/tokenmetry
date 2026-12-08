@@ -27,7 +27,7 @@ namespace Tokenmetry.App.ViewModels;
 /// <para>自定义档不再作为可选项混在清单里：它在清单底部有独立入口（<see cref="CustomEntrySummary"/>
 /// 在生效时显示当前区间），点进去是面板而不是直接切档。</para>
 /// </summary>
-public partial class TimeRangePickerViewModel : ViewModelBase
+public partial class TimeRangePickerViewModel : ViewModelBase, IDisposable
 {
     private static readonly string[] IsoDateFormats = ["yyyy-MM-dd"];
 
@@ -901,5 +901,17 @@ public partial class TimeRangePickerViewModel : ViewModelBase
             OnPropertyChanged(nameof(QuickSpan30Help));
             OnPropertyChanged(nameof(QuickSpan90Help));
         }
+    }
+
+    /// <summary>
+    /// 外壳 VM 释放时退订全局筛选并取消在途时间轴查询。页面/外壳重建后不留订阅与后台任务，
+    /// 与 Translations 的弱引用形成双保险。
+    /// </summary>
+    public void Dispose()
+    {
+        FilterState.PropertyChanged -= OnFilterPropertyChanged;
+        _timelineCts?.Cancel();
+        _timelineCts?.Dispose();
+        _timelineCts = null;
     }
 }

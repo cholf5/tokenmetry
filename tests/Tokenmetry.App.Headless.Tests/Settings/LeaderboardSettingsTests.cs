@@ -149,7 +149,7 @@ public sealed class LeaderboardSettingsTests
 
     private static Window Show(SettingsViewModel vm)
     {
-        var window = new Window { Width = 960, Height = 900, Content = new SettingsView { DataContext = vm } };
+        var window = new TestWindow { Width = 960, Height = 900, Content = new SettingsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         AvaloniaHeadlessPlatform.ForceRenderTimerTick();

@@ -81,7 +81,7 @@ public class ScrollBarOverlayTests
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new Border { Width = 400, Height = 400, Background = Brushes.Transparent },
         };
-        var window = new Window { Width = 300, Height = 200, Content = sv };
+        var window = new TestWindow { Width = 300, Height = 200, Content = sv };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -210,7 +210,7 @@ public class ScrollBarOverlayTests
             Height = 100,
             Content = new Border { Height = 400, Background = Brushes.Transparent },
         };
-        var window = new Window { Width = 300, Height = 200, Content = sv };
+        var window = new TestWindow { Width = 300, Height = 200, Content = sv };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 

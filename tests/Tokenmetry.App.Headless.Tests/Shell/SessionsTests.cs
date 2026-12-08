@@ -557,7 +557,7 @@ public class SessionsTests
         Assert.Equal(10_000, host.Vm.Rows.Count);
         Assert.Equal("显示 10,000 / 10,000 条", host.Vm.CountText);
 
-        var window = new Window { Width = 1280, Height = 800, Content = new SessionsView { DataContext = host.Vm } };
+        var window = new TestWindow { Width = 1280, Height = 800, Content = new SessionsView { DataContext = host.Vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -766,7 +766,7 @@ public class SessionsTests
     {
         var stub = new StubQueryService { AllSessions = GenerateSessions(120) };
         var host = CreateHost(stub);
-        var window = new Window { Width = 1180, Height = 860, Content = new SessionsView { DataContext = host.Vm } };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = new SessionsView { DataContext = host.Vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         var overlay = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "DetailOverlay");
@@ -851,7 +851,7 @@ public class SessionsTests
         }
 
         // 真实数据整页可渲染（不崩；数据有无随本机 facts 而定）
-        var window = new Window { Width = 1180, Height = 860, Content = new SessionsView { DataContext = vm } };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = new SessionsView { DataContext = vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -873,7 +873,7 @@ public class SessionsTests
                      (ThemeVariant.Dark, "sessions-dark.png"),
                  })
         {
-            var window = new MainWindow
+            var window = new TestMainWindow
             {
                 DataContext = AppServices.Get<MainWindowViewModel>(),
                 RequestedThemeVariant = variant,

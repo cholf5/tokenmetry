@@ -117,7 +117,7 @@ public sealed class DeviceFilterBarTests
                 new AgentCatalogService(new RecordingQueryService()),
                 new StubToast(),
                 new PricingEngine());
-            var window = new MainWindow { DataContext = shell };
+            var window = new TestMainWindow { DataContext = shell };
             try
             {
                 window.Show();

@@ -251,7 +251,7 @@ public class TimeCostPagesTests
     /// <summary>渲染视图并返回全部 TextBlock 文本（页面可见性断言用）。</summary>
     private static List<string> RenderAndGetTexts(UserControl view)
     {
-        var window = new Window { Width = 1180, Height = 860, Content = view };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = view };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -456,7 +456,7 @@ public class TimeCostPagesTests
         // 几何契约（同 D-013 成本页）：四卡单排、行内 X 互异、卡宽不小于 240（1180px 窗口 ≈275px，
         // 防回归为两排/挤压布局）。
         var host = CreateTimeHost();
-        var window = new Window { Width = 1180, Height = 860, Content = new TimeAnalysisView { DataContext = host.Vm } };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = new TimeAnalysisView { DataContext = host.Vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -598,7 +598,7 @@ public class TimeCostPagesTests
         // P1-6 去重：输入/输出/缓存读/缓存写四张卡原本各排一遍同一句 Token 构成口径脚注，
         // 同一句话在一屏出现四遍不是强调而是噪音。现在由 KPI 网格下方的一行 page-subtitle 统一承担。
         var host = CreateCostHost();
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1180,
             Height = 860,
@@ -633,7 +633,7 @@ public class TimeCostPagesTests
         // 几何契约：六卡、Y 顶点聚成两行、每行 3 卡且行内 X 互异、第二排在第一排之下、卡宽不小于
         // 三列布局下限（≈370px，单排回归时必跌破 240）。
         var host = CreateCostHost();
-        var window = new Window { Width = 1180, Height = 860, Content = new CostAnalysisView { DataContext = host.Vm } };
+        var window = new TestWindow { Width = 1180, Height = 860, Content = new CostAnalysisView { DataContext = host.Vm } };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -882,7 +882,7 @@ public class TimeCostPagesTests
                      (cost, new CostAnalysisView { DataContext = cost }),
                  })
         {
-            var window = new Window { Width = 1180, Height = 860, Content = view };
+            var window = new TestWindow { Width = 1180, Height = 860, Content = view };
             window.Show();
             Dispatcher.UIThread.RunJobs();
             Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
@@ -911,7 +911,7 @@ public class TimeCostPagesTests
                          (ThemeVariant.Dark, "dark"),
                      })
             {
-                var window = new MainWindow
+                var window = new TestMainWindow
                 {
                     DataContext = AppServices.Get<MainWindowViewModel>(),
                     RequestedThemeVariant = variant,
@@ -967,7 +967,7 @@ public class TimeCostPagesTests
             Dispatcher.UIThread.RunJobs();
             Assert.True(vm.HasWeekdayRows); // 前提：stub 数据下星期分布可见
 
-            var window = new Window
+            var window = new TestWindow
             {
                 Width = 1180,
                 Height = 1080, // 新块加高（KPI 行 + 星期分布），1080 全页入镜

@@ -17,7 +17,7 @@ public class MotionTests
     public void Run_fade_in_lands_base_opacity_one_after_completion()
     {
         var border = new Border();
-        var window = new Window { Width = 200, Height = 100, Content = border };
+        var window = new TestWindow { Width = 200, Height = 100, Content = border };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -41,7 +41,7 @@ public class MotionTests
     public void Run_fade_in_holds_zero_during_delay_window()
     {
         var border = new Border();
-        var window = new Window { Width = 200, Height = 100, Content = border };
+        var window = new TestWindow { Width = 200, Height = 100, Content = border };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 

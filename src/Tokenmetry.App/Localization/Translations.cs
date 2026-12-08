@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Tokenmetry.App.Common;
 
 namespace Tokenmetry.App.Localization;
 
@@ -1515,7 +1516,17 @@ public sealed partial class Translations : INotifyPropertyChanged
         _strings = StringsFor(_currentLanguage);
     }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    private readonly WeakPropertyChangedEvent _propertyChanged = new();
+
+    /// <summary>
+    /// 语言切换广播。用弱引用事件源：VM / 页面重建后即使忘记退订，也不会被本进程级单例钉死。
+    /// 具名实例方法按弱引用处理；匿名 lambda 与静态方法按强引用处理（见 WeakEvent 注释）。
+    /// </summary>
+    public event PropertyChangedEventHandler? PropertyChanged
+    {
+        add => _propertyChanged.Add(value);
+        remove => _propertyChanged.Remove(value);
+    }
 
     /// <summary>当前生效语言（system 偏好已解析为具体语言）。SetLanguage 对全部属性 raise 时，
     /// 本属性即为订阅方使用的「每次切换一次」信号（同 stupid-dict 约定）。</summary>
@@ -1534,10 +1545,8 @@ public sealed partial class Translations : INotifyPropertyChanged
 
         _strings = StringsFor(resolved);
         _currentLanguage = resolved;
-        foreach (var name in AllPropertyNames)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-        }
+        // 一次快照广播全部属性名：切换路径是「几百个属性 × 全部订阅者」，逐个 raise 会反复取快照。
+        _propertyChanged.Raise(this, AllPropertyNames);
     }
 
     /// <summary>AppSettings.Language 字符串偏好（统一小写："zh"/"zh-hant"/"en"/"ja"/"ko"/"pt-br"/"ru"）→

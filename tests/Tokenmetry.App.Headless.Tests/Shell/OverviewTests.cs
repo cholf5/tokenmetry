@@ -224,7 +224,7 @@ public class OverviewTests
             new StubQueryService(),
             openSharePoster: () => requested++);
         var view = new OverviewView { DataContext = vm };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1200,
             Height = 900,
@@ -410,7 +410,7 @@ public class OverviewTests
             new SyncDeviceInfo("devB", "Workstation-B", DateTimeOffset.Now.AddHours(-2)),
         ]);
         var view = new OverviewView { DataContext = vm };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 1200,
             Height = 900,

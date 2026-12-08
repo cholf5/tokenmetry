@@ -34,7 +34,7 @@ public class ModelAvatarChipTests
             Classes = { "model-chip" },
             Child = new Panel { Children = { glyph, logo, avatar } },
         };
-        var window = new Window { Width = 200, Height = 100, Content = border };
+        var window = new TestWindow { Width = 200, Height = 100, Content = border };
         window.Show(); // 挂入视觉树触发样式应用
         Dispatcher.UIThread.RunJobs();
         return (border, glyph, logo, avatar, window);

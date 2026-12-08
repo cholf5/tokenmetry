@@ -27,7 +27,7 @@ public class ComboBoxFocusRingTests
     {
         var a = new ComboBox { MinWidth = 124 };
         var baseline = new ComboBox { MinWidth = 124 };
-        var window = new Window
+        var window = new TestWindow
         {
             Width = 400,
             Height = 100,

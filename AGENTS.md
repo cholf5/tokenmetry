@@ -66,6 +66,12 @@ Cindy / T3 Code / Orca Agent 这类"宿主套执行引擎"的产品越来越多�
 - 输入模拟走真实输入管线：`HeadlessWindowExtensions`（`MouseWheel` / `MouseDown` / `MouseUp` / `MouseClick` 等，点位相对窗口、带 `RawInputModifiers`，修饰键会正确映射到事件的 `KeyModifiers`）。没有 DoubleClick helper，双击 = 同点位两组 MouseDown/Up。
 - 整个程序集禁并行（`AssemblySettings.cs`——Translations 是进程级单例，并行切语言会互踩）；语言无关断言纪律见 i18n 一节，两套 UI 测试套件同款。
 - Avalonia 12 的两个布局坑（写几何断言会撞上）：`LayoutTransformControl` 内部按设备像素取整，居中差 ±1px 属正常，容差别卡死在 1px；ScrollViewer 的 ContentPresenter 会把比视口小的内容拉伸铺满，要居中得在 ScrollViewer 和内容之间垫一层 Grid。
+- 测试窗口统一用 `TestWindow` / `TestMainWindow`（`tests/Tokenmetry.App.Headless.Tests/TestWindow.cs`）；程序集级 `[CloseHeadlessWindows]` 在每条用例后关闭忘记 Close 的窗口。窗口会钉住 Skia 渲染表面与整棵视觉树，单进程跑完整套会累积到数 GB（2026-12-08 OOM 事故的直接放大器）。
+
+## 进程级单例事件与 VM 生命周期
+
+- `Translations` / `UpdateService` / `SyncStateService` / `ThemeService` 的事件走 `Common/WeakEvent`：具名实例方法弱引用，匿名 lambda 与静态方法强引用。订阅这些进程级单例时用具名方法；inline lambda 会把捕获实例强引用住（只适合测试里的临时订阅）。
+- 可重建的 VM 实现 `IDisposable`：`MainWindowViewModel.Dispose` 退订筛选/语言、释放 `TimeRangePickerViewModel` / `UpdateBannerViewModel` / 当前页；`MainWindow.OnClosed` 与 App 的 `desktop.Exit` 都会调用（幂等）。新增页面 VM 若订阅全局事件，必须同时实现 `IDisposable` 并在导航离开时退订。
 
 ## 命名史陷阱（勿"顺手改"）
 

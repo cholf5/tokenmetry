@@ -22,8 +22,9 @@ namespace Tokenmetry.App.ViewModels;
 /// D-003 应用外壳 VM：持有 9 项导航、当前页面（经路由 DataTemplates 映射到视图）、
 /// 顶部栏全局筛选（FilterStateService）与数据状态展示。
 /// </summary>
-public partial class MainWindowViewModel : ViewModelBase
+public partial class MainWindowViewModel : ViewModelBase, IDisposable
 {
+    private bool _disposed;
     private readonly FilterStateService _filters;
     private readonly IUsageQueryService _usageQuery;
     private readonly ModelAvatarResolver? _avatars;
@@ -797,6 +798,32 @@ public partial class MainWindowViewModel : ViewModelBase
         else
         {
             Dispatcher.UIThread.Post(action);
+        }
+    }
+
+    /// <summary>
+    /// 外壳 VM 释放：退订全局筛选 / 语言切换，清空分享海报请求，释放时间选择器与更新横幅，
+    /// 并释放当前页（Settings / DataPricing 是 DI 单例，不属于外壳生命周期）。
+    /// 幂等，窗口关闭与 App 退出路径可重复调用。
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _filters.PropertyChanged -= OnFiltersPropertyChanged;
+        Translations.Instance.PropertyChanged -= OnTranslationsPropertyChanged;
+        SharePosterRequested = null;
+        TimePicker.Dispose();
+        UpdateBanner.Dispose();
+        if (CurrentPage is IDisposable disposable
+            && CurrentPage is not SettingsViewModel
+            && CurrentPage is not DataPricingViewModel)
+        {
+            disposable.Dispose();
         }
     }
 }

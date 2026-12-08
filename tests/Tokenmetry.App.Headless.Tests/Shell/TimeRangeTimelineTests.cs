@@ -99,7 +99,7 @@ public class TimeRangeTimelineTests
         var query = new FakeQueryService { Daily = daily };
         var vm = new TimeRangePickerViewModel(filters, presets: null, usageQuery: query);
         var picker = new TimeRangePicker { DataContext = vm };
-        var window = new Window { Content = picker };
+        var window = new TestWindow { Content = picker };
         window.Show();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         return (window, picker, vm, filters, query);
