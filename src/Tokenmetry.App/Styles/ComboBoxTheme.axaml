@@ -1,0 +1,144 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        下拉条目重主题（2026-12-08 下拉表现优化）：App.axaml 以 ResourceInclude 挂进
+        Application.Resources——资源查找先于 Application.Styles 里的 SemiTheme，同键
+        {x:Type ComboBoxItem} 即完成覆盖。
+
+        为什么整份替换：Semi 的条目模板把 hover/selected 底色直接写在模板 ContentPresenter 上，
+        应用级样式拿不到逐帧插值；这里改成「常驻高亮层 + 透明度过渡」：底色用画板专门给下拉
+        准备的 ComboBoxItem* 别名键（Kanagawa/Nord 等深色画板的 AppNavHover 与弹层底几乎同色，
+        不能用），只过渡透明度，高亮在条目间跟随指针淡入淡出（120ms，Motion.FastMs 镜像值）。
+
+        hover 跟随：高亮层淡入的同时条目内容右移 2px（TransformOperationsTransition，同样 120ms）；
+        左侧再淡入一条 2px 强调色竖条——部分画板的 hover 底色本身很克制，竖条保证键盘焦点与
+        hover 在任何画板上都可见（强调色令牌对比度由画板生成脚本保证）。
+
+        状态基线写在 ControlTheme 的样式里而不是模板里：集中管理各状态覆盖顺序；模板直写的属性
+        是 Template 优先级，:pointerover 等 StyleTrigger 仍能压过，但把基线放样式里更不易误解。
+    -->
+
+    <ControlTheme x:Key="{x:Type ComboBoxItem}" TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemForeground}"/>
+        <Setter Property="Padding" Value="{DynamicResource ComboBoxItemDefaultPadding}"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <ControlTemplate TargetType="ComboBoxItem">
+                <!-- Grid 底 Transparent：空行/条目左右内缘也要吃满 hover 命中区（null 背景不参与命中） -->
+                <Grid Background="Transparent">
+                    <!-- 高亮层：圆角胶囊内缩 4px/1px；底色与透明度见下方基线/状态样式。 -->
+                    <Border Name="Highlight"
+                            Margin="4,1"
+                            CornerRadius="6">
+                        <Border.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="Opacity" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                            </Transitions>
+                        </Border.Transitions>
+                    </Border>
+
+                    <!-- 左侧强调条：部分暗色画板的 hover 底色与弹层底几乎同色，靠它保证可见性。 -->
+                    <Border Name="Accent"
+                            Width="2"
+                            Margin="7,7,0,7"
+                            CornerRadius="1"
+                            HorizontalAlignment="Left"
+                            Background="{DynamicResource AppNavActiveIndicatorBrush}">
+                        <Border.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="Opacity" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                            </Transitions>
+                        </Border.Transitions>
+                    </Border>
+
+                    <ContentPresenter Name="PART_ContentPresenter"
+                                      Padding="{TemplateBinding Padding}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Foreground="{TemplateBinding Foreground}">
+                        <ContentPresenter.Transitions>
+                            <Transitions>
+                                <TransformOperationsTransition Property="RenderTransform"
+                                                               Duration="0:0:0.12"
+                                                               Easing="CubicEaseOut"/>
+                            </Transitions>
+                        </ContentPresenter.Transitions>
+                    </ContentPresenter>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+
+        <!-- 基线：高亮与强调条都不可见（底色取画板的下拉 hover 档） -->
+        <Style Selector="^ /template/ Border#Highlight">
+            <Setter Property="Background" Value="{DynamicResource ComboBoxItemPointeroverBackground}"/>
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="^ /template/ Border#Accent">
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+
+        <!-- 指针悬停：高亮淡入 + 强调条 + 内容右移 2px（高亮层左右各内缩 4px，位移后仍在条目内） -->
+        <Style Selector="^:pointerover /template/ Border#Highlight">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ Border#Accent">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemPointeroverForeground}"/>
+            <Setter Property="RenderTransform" Value="translateX(2px)"/>
+        </Style>
+
+        <!-- 键盘焦点：与 hover 同一视觉语言（方向键浏览时高亮/强调条跟随） -->
+        <Style Selector="^:focus /template/ Border#Highlight">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="Background" Value="{DynamicResource ComboBoxItemFocusBackground}"/>
+        </Style>
+        <Style Selector="^:focus /template/ Border#Accent">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:focus /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemFocusForeground}"/>
+            <Setter Property="RenderTransform" Value="translateX(2px)"/>
+        </Style>
+
+        <!-- 按下：沿用 hover 高亮（底色不换，避免多一层色阶噪音） -->
+        <Style Selector="^:pressed /template/ Border#Highlight">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:pressed /template/ Border#Accent">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemPressedForeground}"/>
+        </Style>
+
+        <!-- 当前选中：高亮层常亮并换成 selected 档；hover 共用同一层，不叠加两块底色 -->
+        <Style Selector="^:selected /template/ Border#Highlight">
+            <Setter Property="Opacity" Value="1"/>
+            <Setter Property="Background" Value="{DynamicResource ComboBoxItemSelectedBackground}"/>
+        </Style>
+        <Style Selector="^:selected /template/ Border#Accent">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="^:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ComboBoxItemSelectedForeground}"/>
+        </Style>
+
+        <!-- 禁用最后声明：压掉选中/悬停高亮（禁用项不该看起来可点） -->
+        <Style Selector="^:disabled /template/ Border#Highlight">
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="^:disabled /template/ Border#Accent">
+            <Setter Property="Opacity" Value="0"/>
+        </Style>
+        <Style Selector="^:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource ComboBoxDisabledForeground}"/>
+            <Setter Property="RenderTransform" Value="translateX(0px)"/>
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -41,10 +42,14 @@ public static class Motion
     /// 本地 0 防首帧闪现，启动动画后同帧把本地值置终值 1（同帧两次赋值间无渲染，不闪）；
     /// 播放期间动画值驱动，结束后回落到 1。
     /// </summary>
-    public static void RunFadeIn(Visual item, double durationMs, double delayMs = 0)
+    public static void RunFadeIn(
+        Visual item,
+        double durationMs,
+        double delayMs = 0,
+        CancellationToken cancellationToken = default)
     {
         item.Opacity = 0;
-        _ = FadeIn(durationMs, delayMs).RunAsync(item);
+        _ = FadeIn(durationMs, delayMs).RunAsync(item, cancellationToken);
         item.Opacity = 1;
     }
 

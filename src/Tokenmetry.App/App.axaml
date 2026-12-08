@@ -31,6 +31,9 @@
                      挂在 Application.Resources：资源查找先于 Styles 里的 SemiTheme，
                      同键 {x:Type ScrollBar} ControlTheme 即覆盖 Semi。 -->
                 <ResourceInclude Source="avares://Tokenmetry.App/Styles/ScrollBarTheme.axaml" />
+                <!-- 下拉条目重主题（hover 跟随高亮 + 选中档，2026-12-08）：同键
+                     {x:Type ComboBoxItem} 覆盖 Semi，理由与仿坑见文件头。 -->
+                <ResourceInclude Source="avares://Tokenmetry.App/Styles/ComboBoxTheme.axaml" />
                 <ResourceInclude Source="avares://Tokenmetry.App/Styles/ModelLogos.axaml" />
                 <ResourceInclude Source="avares://Tokenmetry.App/Styles/AgentLogos.axaml" />
                 <!-- 界面图标（AppIcon* StreamGeometry，lucide 生成）：顶栏/侧栏/KPI chip 的
