@@ -67,6 +67,7 @@ Cindy / T3 Code / Orca Agent 这类"宿主套执行引擎"的产品越来越多�
 - 整个程序集禁并行（`AssemblySettings.cs`——Translations 是进程级单例，并行切语言会互踩）；语言无关断言纪律见 i18n 一节，两套 UI 测试套件同款。
 - Avalonia 12 的两个布局坑（写几何断言会撞上）：`LayoutTransformControl` 内部按设备像素取整，居中差 ±1px 属正常，容差别卡死在 1px；ScrollViewer 的 ContentPresenter 会把比视口小的内容拉伸铺满，要居中得在 ScrollViewer 和内容之间垫一层 Grid。
 - 测试窗口统一用 `TestWindow` / `TestMainWindow`（`tests/Tokenmetry.App.Headless.Tests/TestWindow.cs`）；程序集级 `[CloseHeadlessWindows]` 在每条用例后关闭忘记 Close 的窗口。窗口会钉住 Skia 渲染表面与整棵视觉树，单进程跑完整套会累积到数 GB（2026-12-08 OOM 事故的直接放大器）。
+- 完整 headless 套件入口默认用 `TestRunLock`（临时目录独占文件锁）跨进程串行化：同一台机器同时起多套时会等待，避免内存峰值叠加。分片/CI 并行是明确要并发的场景，设 `TOKENMETRY_DISABLE_TEST_RUN_LOCK=1` 跳过；等待上限用 `TOKENMETRY_TEST_RUN_LOCK_TIMEOUT_SECONDS`（默认 600s）。
 
 ## 进程级单例事件与 VM 生命周期
 
