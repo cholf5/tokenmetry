@@ -142,6 +142,68 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
+        <!-- 状态摘要：就绪态是「17:30」这类短时刻，异常态换成完整状态词并随语义色 -->
+        <Style Selector="TextBlock.status-summary">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.status-summary.warn">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentOrangeBrush}"/>
+        </Style>
+        <Style Selector="TextBlock.status-summary.error">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentRedBrush}"/>
+        </Style>
+
+        <!-- 筛选按钮角标：已启用维度数（品牌蓝底恒白字） -->
+        <Style Selector="Border.filter-count-badge">
+            <Setter Property="MinWidth" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource AppAccentBlueBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Border.filter-count-badge > TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppOnBrandForegroundBrush}"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <!-- 已启用筛选芯片：维度名低对比小字 + 值 + ×，点整块即清除；
+             悬停只加深底色，不闪 Semi 主题主色（模板级四态钉住，同 filter-chip 配方） -->
+        <Style Selector="Button.active-filter-chip">
+            <Setter Property="Background" Value="{DynamicResource AppChipBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.active-filter-chip /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppChipBackgroundBrush}"/>
+            <Setter Property="CornerRadius" Value="6"/>
+        </Style>
+        <Style Selector="Button.active-filter-chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        </Style>
+        <Style Selector="Button.active-filter-chip:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppNavActiveBackgroundBrush}"/>
+        </Style>
+        <Style Selector="Button.active-filter-chip TextBlock.active-filter-chip-dimension">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppMutedTextBrush}"/>
+        </Style>
+        <Style Selector="Button.active-filter-chip TextBlock.active-filter-chip-value">
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}"/>
+        </Style>
+        <Style Selector="Button.active-filter-chip PathIcon.active-filter-chip-close">
+            <Setter Property="Foreground" Value="{DynamicResource AppChipTextBrush}"/>
+            <Setter Property="Opacity" Value="0.6"/>
+        </Style>
+
         <!-- 首次初始化遮罩（IsInitializingData）：全窗半透明 scrim + 中央卡片（旋转虚线圆菊花）
              ——首次使用库内无数据，启动首轮采集扫描期间给醒目的"正在初始化"反馈，
              覆盖层拦截命中测试，初始化期间不与底层页面交互 -->
@@ -305,121 +367,190 @@
                 Background="{DynamicResource AppTopbarBackgroundBrush}"
                 BorderBrush="{DynamicResource AppLineBrush}"
                 BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="18,0" VerticalAlignment="Center">
+            <!-- 一排只留「时间范围 + 筛选入口 + 已启用筛选芯片 + 状态/操作」：五个维度下拉收进筛选弹层，
+                 顶栏不再被五组「标签 + 固定宽下拉」占满；960 最小宽下芯片区可收缩/横向滚动，
+                 状态块压成「灯 + 时刻」，完整语义走 ToolTip。 -->
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" Margin="18,0" VerticalAlignment="Center">
                 <!-- 全局时间范围（D-020：档名按钮 + 弹层 = 档位清单/我的预设/自定义日期；
                      取代 ComboBox + 自定义档 inline DatePicker——顶栏不再随档位切换 reflow） -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
                     <TextBlock Classes="topbar-label" Text="{Binding TopbarTimeRange, Source={x:Static loc:Translations.Instance}}"/>
                     <c:TimeRangePicker DataContext="{Binding TimePicker}"/>
                 </StackPanel>
-                <!-- 全局 Agent 筛选（选项清单 = AgentCatalogService 真实数据，D-008 接线；初始仅"所有 Agent"）
-                     五个筛选 ComboBox 一律固定宽度（Agent 120 / 其余 108），不随选中项文本自适应：
-                     只设 MinWidth 时，选中 "joy-maas/deepseek-flash-latest" 这类长名会把整行撑爆、
-                     右侧数据状态被挤出窗口。超长文本由模板 CharacterEllipsis 截断，完整值走 ToolTip
-                     （下拉条目同样适用）。120 容得下「所有 Agent」的自然宽 116，108 容得下四字标签的 100。 -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
-                    <TextBlock Classes="topbar-label" Text="{Binding TopbarAgent, Source={x:Static loc:Translations.Instance}}"/>
-                    <ComboBox Width="120"
-                              ItemsSource="{Binding Filters.AgentOptions}"
-                              SelectedItem="{Binding Filters.Agent, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="svc:AgentOption">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding Label}"/>
+                <!-- 全局筛选入口：时间范围之外的五个维度收进弹层（与时间选择器同一 DropDownButton 家族），
+                     顶栏只留一个入口 + 已启用筛选芯片，960 最小宽不再被五组固定宽下拉占满。
+                     角标 = 非默认维度数；选项清单来自 FilterStateService（单一真相源）。 -->
+                <DropDownButton Grid.Column="1"
+                                x:Name="FilterButton"
+                                Classes="filter-trigger"
+                                Margin="16,0,0,0"
+                                AutomationProperties.Name="{Binding TopbarFilters, Source={x:Static loc:Translations.Instance}}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <PathIcon Data="{StaticResource AppIconFilter}" Width="14" Height="14"/>
+                        <TextBlock Text="{Binding TopbarFilters, Source={x:Static loc:Translations.Instance}}"
+                                   VerticalAlignment="Center"/>
+                        <Border Classes="filter-count-badge" IsVisible="{Binding HasActiveFilters}">
+                            <TextBlock Text="{Binding ActiveFilterCount}"/>
+                        </Border>
+                    </StackPanel>
+                    <DropDownButton.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="filter-flyout">
+                            <StackPanel Width="340" Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Classes="panel-title"
+                                               Text="{Binding TopbarFilters, Source={x:Static loc:Translations.Instance}}"/>
+                                    <Button Grid.Column="1"
+                                            Classes="link-btn"
+                                            Content="{Binding TopbarFilterReset, Source={x:Static loc:Translations.Instance}}"
+                                            Command="{Binding ResetFiltersCommand}"
+                                            IsVisible="{Binding HasActiveFilters}"/>
+                                </Grid>
+
+                                <!-- 弹层字段 340px 宽：长模型名/项目路径不再挤在 108px 里；
+                                     选中态仍走 Label + 省略号 + ToolTip，与旧顶栏下拉同一契约。 -->
+                                <StackPanel Spacing="4">
+                                    <TextBlock Classes="setting-label"
+                                               Text="{Binding TopbarAgent, Source={x:Static loc:Translations.Instance}}"/>
+                                    <ComboBox HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding Filters.AgentOptions}"
+                                              SelectedItem="{Binding Filters.Agent, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="svc:AgentOption">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Classes="setting-label"
+                                               Text="{Binding TopbarModel, Source={x:Static loc:Translations.Instance}}"/>
+                                    <ComboBox HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding Filters.ModelOptions}"
+                                              SelectedItem="{Binding Filters.Model, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="svc:ModelFilterOption">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Classes="setting-label"
+                                               Text="{Binding TopbarProject, Source={x:Static loc:Translations.Instance}}"/>
+                                    <ComboBox HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding Filters.ProjectOptions}"
+                                              SelectedItem="{Binding Filters.Project, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="svc:ProjectFilterOption">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <!-- 设备维度只在同步开启时出现（relay U5）；关闭态的查询强制本机，不打扰单机用户 -->
+                                <StackPanel Spacing="4" IsVisible="{Binding Filters.IsSyncEnabled}">
+                                    <TextBlock Classes="setting-label"
+                                               Text="{Binding TopbarDevice, Source={x:Static loc:Translations.Instance}}"/>
+                                    <ComboBox HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding Filters.DeviceOptions}"
+                                              SelectedItem="{Binding Filters.Device, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="svc:DeviceFilterOption">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Classes="setting-label"
+                                               Text="{Binding TopbarHost, Source={x:Static loc:Translations.Instance}}"/>
+                                    <ComboBox HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding Filters.HostOptions}"
+                                              SelectedItem="{Binding Filters.Host, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="svc:HostFilterOption">
+                                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                            </StackPanel>
+                        </Flyout>
+                    </DropDownButton.Flyout>
+                </DropDownButton>
+
+                <!-- 已启用筛选芯片：筛选状态常驻可见（不必打开弹层确认自己是否在过滤视图里），
+                     点芯片即清除该维；窄窗用横向滚动兜底，不把右侧状态/按钮挤出窗口。 -->
+                <ScrollViewer Grid.Column="2"
+                              Margin="14,0,8,0"
+                              VerticalAlignment="Center"
+                              HorizontalScrollBarVisibility="Hidden"
+                              VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding ActiveFilterChips}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="8"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ActiveFilterChip">
+                                <Button Classes="active-filter-chip"
+                                        Command="{Binding ClearCommand}"
+                                        ToolTip.Tip="{Binding ClearTooltip}"
+                                        AutomationProperties.Name="{Binding ClearTooltip}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Classes="active-filter-chip-dimension"
+                                                   Text="{Binding DimensionLabel}"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Classes="active-filter-chip-value"
+                                                   Text="{Binding ValueLabel}"
+                                                   MaxWidth="150"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"/>
+                                        <PathIcon Classes="app-icon active-filter-chip-close"
+                                                  Data="{StaticResource AppIconClose}"
+                                                  Width="10" Height="10"
+                                                  VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <!-- 全局模型筛选（选项 = AgentCatalogService 模型维度缓存，查询值 = 规范名） -->
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
-                    <TextBlock Classes="topbar-label" Text="{Binding TopbarModel, Source={x:Static loc:Translations.Instance}}"/>
-                    <ComboBox Width="108"
-                              ItemsSource="{Binding Filters.ModelOptions}"
-                              SelectedItem="{Binding Filters.Model, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="svc:ModelFilterOption">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding Label}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <!-- 全局项目筛选（选项 = 项目维度缓存，查询值 = 原始路径） -->
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
-                    <TextBlock Classes="topbar-label" Text="{Binding TopbarProject, Source={x:Static loc:Translations.Instance}}"/>
-                    <ComboBox Width="108"
-                              ItemsSource="{Binding Filters.ProjectOptions}"
-                              SelectedItem="{Binding Filters.Project, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="svc:ProjectFilterOption">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding Label}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <!-- 全局设备筛选（relay 设计 U5：仅同步开启时渲染，选项 = SyncStateService 设备清单；
-                     查询收口在 GlobalFilterMapper——同步关闭时强制本机，不依赖本控件状态） -->
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0"
-                            IsVisible="{Binding Filters.IsSyncEnabled}">
-                    <TextBlock Classes="topbar-label" Text="{Binding TopbarDevice, Source={x:Static loc:Translations.Instance}}"/>
-                    <ComboBox Width="108"
-                              ItemsSource="{Binding Filters.DeviceOptions}"
-                              SelectedItem="{Binding Filters.Device, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="svc:DeviceFilterOption">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding Label}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <!-- 全局宿主筛选（Cindy / 本地 CLI / 未来的 T3 Code、Orca Agent）：选项来自事实中的
-                     host 维度；空串宿主的哨兵 Id 由 GlobalFilterMapper 映射回 ""（精确匹配）。 -->
-                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0">
-                    <TextBlock Classes="topbar-label" Text="{Binding TopbarHost, Source={x:Static loc:Translations.Instance}}"/>
-                    <ComboBox Width="108"
-                              ItemsSource="{Binding Filters.HostOptions}"
-                              SelectedItem="{Binding Filters.Host, Mode=TwoWay}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate x:DataType="svc:HostFilterOption">
-                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
-                                           ToolTip.Tip="{Binding Label}"/>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                </StackPanel>
-                <!-- 数据状态（轻量实现：就绪 + 最近刷新时间；真实状态接线 TODO 见 MainWindowViewModel） -->
-                <Border Grid.Column="7"
-                        Background="{DynamicResource AppPanelAltBrush}"
-                        BorderBrush="{DynamicResource AppLineBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="11,7"
-                        Margin="0,0,10,0">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <!-- 数据状态：灯 + 紧凑文案（就绪态只留「17:30」；异常/扫描态仍显示完整状态词，
+                     不把失败藏进 ToolTip）。完整句子（状态 · 最近更新）挂 ToolTip/无障碍名——
+                     旧的「描边卡片 + 两段长文案」在顶栏占 200px 以上，是最拥挤的一块。 -->
+                <Border Grid.Column="3"
+                        Background="Transparent"
+                        Margin="12,0,10,0"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="{Binding DataStatusTooltip}"
+                        AutomationProperties.Name="{Binding DataStatusTooltip}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
                         <!-- A-12 状态灯：默认绿（就绪/刷新中），无数据橙、刷新失败红——
                              由 DashboardViewModel.Status 每轮回写（BackgroundRefreshWiring → NoteDataSourceStatus） -->
                         <Ellipse Width="7" Height="7" Classes="status-dot"
                                  Classes.warn="{Binding IsDataSourceWarned}"
                                  Classes.error="{Binding IsDataSourceError}"
                                  VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding DataStatusText}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource AppTextBrush}"
+                        <TextBlock Classes="status-summary"
+                                   Classes.warn="{Binding IsDataSourceWarned}"
+                                   Classes.error="{Binding IsDataSourceError}"
+                                   Text="{Binding DataStatusSummaryText}"
                                    VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding LastUpdatedText}"
-                                   FontSize="11"
-                                   Foreground="{DynamicResource AppMutedTextBrush}"
-                                   VerticalAlignment="Center"
-                                   Margin="4,0,0,0"/>
                     </StackPanel>
                 </Border>
                 <!-- 手动刷新（⟳）：经 BackgroundRefreshService 单飞槽触发一轮采集刷新（与定时器 /
                      托盘「立即刷新」/ 数据与计价页重扫同一合并语义）；扫描进行中按钮禁用并切换为
                      进行中字形，轮次结束的状态/时间戳/页面重查回写由 BackgroundRefreshWiring 统一完成 -->
-                <Button Grid.Column="8"
+                <Button Grid.Column="4"
                         Classes="icon-btn"
+                        Margin="0,0,8,0"
                         Command="{Binding RefreshDataCommand}"
                         IsEnabled="{Binding !RefreshDataCommand.IsRunning}"
                         ToolTip.Tip="{Binding TooltipRefreshNow, Source={x:Static loc:Translations.Instance}}">
@@ -435,7 +566,7 @@
                     </Panel>
                 </Button>
                 <!-- 设置入口（导航到设置页；数据源与计价在侧栏「数据与计价」） -->
-                <Button Grid.Column="9"
+                <Button Grid.Column="5"
                         Classes="icon-btn"
                         Command="{Binding OpenSettingsCommand}"
                         ToolTip.Tip="{Binding NavSettings, Source={x:Static loc:Translations.Instance}}">

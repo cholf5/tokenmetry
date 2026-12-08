@@ -882,6 +882,21 @@
         <Setter Property="FontWeight" Value="Normal"/>
     </Style>
 
+    <!-- 顶栏筛选入口（DropDownButton + 弹层）：与时间范围触发的文字观感同源——
+         Semi 默认 DropDownButton 是主色蓝 + DemiBold，和旁边中性深色文字并排会「一颗蓝粗字」。 -->
+    <Style Selector="DropDownButton.filter-trigger">
+        <Setter Property="Foreground" Value="{DynamicResource SemiGrey9}"/>
+        <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+
+    <!-- 筛选弹层（FlyoutPresenter 不在控件逻辑树内，样式必须应用级）：340 的内容宽 +
+         12 的内距；高度按五个字段自然展开，不设死高。 -->
+    <Style Selector="FlyoutPresenter.filter-flyout">
+        <Setter Property="Padding" Value="12"/>
+        <Setter Property="MaxWidth" Value="390"/>
+        <Setter Property="MaxHeight" Value="660"/>
+    </Style>
+
     <!-- 顶栏时间范围选择器弹层（D-020）：FlyoutPresenter 不在控件逻辑树内（Popup 自成视觉根），
          样式必须放应用级。背景/描边/阴影走 Semi FlyoutPresenter 主题（同族弹层观感、明暗跟随），
          仅收 padding 与定宽；档位清单行紧凑化（data-table 同款透明底 + 悬停令牌画刷）。

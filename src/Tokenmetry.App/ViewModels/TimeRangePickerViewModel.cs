@@ -878,7 +878,18 @@ public partial class TimeRangePickerViewModel : ViewModelBase
 
         if (string.IsNullOrEmpty(e.PropertyName))
         {
-            // 语言切换全属性广播：选项 Label 自行刷新，这里补派生文案。
+            // 全属性广播有两种来源：语言切换（筛选未变）与「重置全部」五维原子回落
+            // （FilterStateService 单发空串避免五次重查）。只有非时间筛选签名真的变化时才失效
+            // 密度快照——语言切换不得触发重查（TimeRangeTimelineViewModelTests 回归锁）。
+            var signature = BuildTimelineSignature();
+            if ((_timelineLoadedSignature is { } loaded && loaded != signature)
+                || (_timelineInFlightSignature is { } inFlight && inFlight != signature)
+                || (IsCustomPanelOpen && _timelineLoadedSignature is null))
+            {
+                InvalidateTimelineSnapshot();
+            }
+
+            // 选项 Label 自行刷新，这里补派生文案。
             OnPropertyChanged(nameof(DraftSummary));
             OnPropertyChanged(nameof(ValidationMessage));
             OnPropertyChanged(nameof(HasValidationError));

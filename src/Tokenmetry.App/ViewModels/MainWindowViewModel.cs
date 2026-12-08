@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading;
@@ -99,6 +100,18 @@ public partial class MainWindowViewModel : ViewModelBase
         : Translations.Instance.NotRefreshedYet;
 
     /// <summary>
+    /// 顶栏状态的紧凑主文案：就绪态只显示最近刷新时刻（如「17:30」，未刷新显示「尚未刷新」），
+    /// 异常/过渡态显示完整状态词（未检出数据 / 数据源错误 / 扫描中）——状态异常不能藏进 ToolTip。
+    /// 完整语义（状态 + 最近更新时间）挂在 <see cref="DataStatusTooltip"/> 上。
+    /// </summary>
+    public string DataStatusSummaryText => _dataStatusCode == "ok"
+        ? (_lastRefreshedAt is { } at ? at.LocalDateTime.ToString("t") : Translations.Instance.NotRefreshedYet)
+        : DataStatusText;
+
+    /// <summary>状态灯悬停/无障碍文案：「本地数据源就绪 · 最近更新 17:30」。</summary>
+    public string DataStatusTooltip => $"{DataStatusText} · {LastUpdatedText}";
+
+    /// <summary>
     /// 页头「分享海报」请求（总览页 VM 经构造回调转发到此）。真正的窗口与 <c>ShowDialog</c> 在外壳层
     /// （<c>MainWindow</c>）——页面 VM 拿不到 TopLevel，本 VM 也不该直接开窗。
     /// </summary>
@@ -109,6 +122,21 @@ public partial class MainWindowViewModel : ViewModelBase
 
     /// <summary>全局筛选状态（顶部栏时间选择器 / Agent / Model / Project 下拉与各页 VM 共享）。</summary>
     public FilterStateService Filters => _filters;
+
+    private readonly ObservableCollection<ActiveFilterChip> _activeFilterChips = [];
+
+    /// <summary>
+    /// 顶栏「已启用筛选」芯片（只含非默认维度，顺序 Agent → 模型 → 项目 → 设备 → 宿主）。
+    /// 由 <see cref="OnFiltersPropertyChanged"/> 整组重建：筛选状态始终可见，不用打开筛选弹层确认
+    /// 自己是不是在「被过滤的视图」里；芯片本身即清除入口。
+    /// </summary>
+    public ObservableCollection<ActiveFilterChip> ActiveFilterChips => _activeFilterChips;
+
+    /// <summary>是否存在任一非默认维度筛选（筛选按钮角标 / 弹层「重置全部」可见性）。</summary>
+    public bool HasActiveFilters => _activeFilterChips.Count > 0;
+
+    /// <summary>已启用筛选的维度数（顶栏筛选按钮角标）。</summary>
+    public int ActiveFilterCount => _activeFilterChips.Count;
 
     /// <summary>顶栏时间范围选择器（D-020：档位选择 + 我的预设管理 + 自定义日期的绑定面）。
     /// 预设服务未注入（测试隔离构造）时选择弹层照常、管理区诚实隐藏。</summary>
@@ -157,6 +185,10 @@ public partial class MainWindowViewModel : ViewModelBase
         // D-020：时间范围选择器 VM 面共享同一 FilterStateService；预设服务可选（同上诚实降级）。
         // P2：注入查询服务后自定义面板内展示数据密度时间轴（拖动只改草稿，应用才查一次）。
         TimePicker = new TimeRangePickerViewModel(filters, timePresets, usageQuery);
+        // 顶栏筛选芯片是筛选状态的无状态投影：任何维度（含 IsSyncEnabled 的设备维显隐）变化都整组重建。
+        // 外壳 VM 与应用同生命周期，直订阅、无需退订。
+        _filters.PropertyChanged += OnFiltersPropertyChanged;
+        RebuildActiveFilterChips();
         // 更新横幅与设置页共用同一 UpdateService（设置页持有 DI 单例；测试可直接注入）。
         UpdateBanner = new UpdateBannerViewModel(updateService ?? settings.UpdateService);
 
@@ -180,8 +212,103 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             OnPropertyChanged(nameof(DataStatusText));
             OnPropertyChanged(nameof(LastUpdatedText));
+            OnPropertyChanged(nameof(DataStatusSummaryText));
+            OnPropertyChanged(nameof(DataStatusTooltip));
+            // 芯片的维度名来自词表；FilterStateService 也会广播空串，这里显式重建保证顺序无关。
+            RebuildActiveFilterChips();
         }
     }
+
+    /// <summary>
+    /// 顶栏筛选变化 → 重建芯片。只关心五个选中维度 + 同步开关（设备维显隐）；
+    /// 空串是「全属性变更」（语言切换 / 重置全部），同样整组重建。
+    /// </summary>
+    private void OnFiltersPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName)
+            || e.PropertyName == nameof(FilterStateService.Agent)
+            || e.PropertyName == nameof(FilterStateService.Model)
+            || e.PropertyName == nameof(FilterStateService.Project)
+            || e.PropertyName == nameof(FilterStateService.Device)
+            || e.PropertyName == nameof(FilterStateService.Host)
+            || e.PropertyName == nameof(FilterStateService.IsSyncEnabled))
+        {
+            RebuildActiveFilterChips();
+        }
+    }
+
+    /// <summary>按当前筛选状态整组重建芯片（不可变展示对象，不做增量 diff）。</summary>
+    private void RebuildActiveFilterChips()
+    {
+        _activeFilterChips.Clear();
+
+        AddFilterChip(FilterDimension.Agent, _filters.Agent.Id != AgentOption.AllId, _filters.Agent.Label);
+        AddFilterChip(FilterDimension.Model, _filters.Model.Model is not null, _filters.Model.Label);
+        AddFilterChip(FilterDimension.Project, _filters.Project.Path is not null, _filters.Project.Label);
+        // 设备维只在同步开启时参与查询；关闭时即使残留选中值也不展示、不干扰单机用户。
+        if (_filters.IsSyncEnabled)
+        {
+            AddFilterChip(
+                FilterDimension.Device,
+                _filters.Device.Id != DeviceFilterOption.AllId,
+                _filters.Device.Label);
+        }
+
+        AddFilterChip(FilterDimension.Host, _filters.Host.Id != HostFilterOption.AllId, _filters.Host.Label);
+
+        OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(ActiveFilterCount));
+    }
+
+    private void AddFilterChip(FilterDimension dimension, bool isActive, string valueLabel)
+    {
+        if (!isActive)
+        {
+            return;
+        }
+
+        var dimensionLabel = dimension switch
+        {
+            FilterDimension.Agent => Translations.Instance.TopbarAgent,
+            FilterDimension.Model => Translations.Instance.TopbarModel,
+            FilterDimension.Project => Translations.Instance.TopbarProject,
+            FilterDimension.Device => Translations.Instance.TopbarDevice,
+            _ => Translations.Instance.TopbarHost,
+        };
+
+        _activeFilterChips.Add(new ActiveFilterChip(
+            dimension,
+            dimensionLabel,
+            valueLabel,
+            string.Format(Translations.Instance.TopbarFilterClearTooltipFormat, dimensionLabel, valueLabel),
+            new RelayCommand(() => ClearFilterDimension(dimension))));
+    }
+
+    private void ClearFilterDimension(FilterDimension dimension)
+    {
+        switch (dimension)
+        {
+            case FilterDimension.Agent:
+                _filters.Agent = AgentOption.All;
+                break;
+            case FilterDimension.Model:
+                _filters.Model = ModelFilterOption.All;
+                break;
+            case FilterDimension.Project:
+                _filters.Project = ProjectFilterOption.All;
+                break;
+            case FilterDimension.Device:
+                _filters.Device = DeviceFilterOption.All;
+                break;
+            case FilterDimension.Host:
+                _filters.Host = HostFilterOption.All;
+                break;
+        }
+    }
+
+    /// <summary>弹层「重置全部」：五个维度原子回落，时间范围保持当前档位（单轮重查，见服务注释）。</summary>
+    [RelayCommand]
+    private void ResetFilters() => _filters.ResetDimensionFilters();
 
     private async Task LoadFilterOptionsAsync()
     {
@@ -613,6 +740,8 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             _lastRefreshedAt = DateTimeOffset.Now;
             OnPropertyChanged(nameof(LastUpdatedText));
+            OnPropertyChanged(nameof(DataStatusSummaryText));
+            OnPropertyChanged(nameof(DataStatusTooltip));
         });
     }
 
@@ -634,6 +763,8 @@ public partial class MainWindowViewModel : ViewModelBase
             _dataStatusCode = status;
             DataStatusLevel = level;
             OnPropertyChanged(nameof(DataStatusText));
+            OnPropertyChanged(nameof(DataStatusSummaryText));
+            OnPropertyChanged(nameof(DataStatusTooltip));
         });
     }
 

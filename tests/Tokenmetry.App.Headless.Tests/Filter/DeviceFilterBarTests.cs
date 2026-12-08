@@ -88,8 +88,18 @@ public sealed class DeviceFilterBarTests
             Task.FromResult(new OverviewPageSnapshot());
     }
 
-    private static ComboBox? FindDeviceComboBox(Window window, FilterStateService filters) =>
-        window.GetVisualDescendants().OfType<ComboBox>()
+    private static Flyout OpenFilterFlyout(Window window)
+    {
+        var button = window.GetVisualDescendants().OfType<DropDownButton>()
+            .Single(b => b.Name == "FilterButton");
+        var flyout = Assert.IsType<Flyout>(button.Flyout);
+        flyout.ShowAt(button);
+        Dispatcher.UIThread.RunJobs();
+        return flyout;
+    }
+
+    private static ComboBox? FindDeviceComboBox(Flyout flyout, FilterStateService filters) =>
+        ((Control)flyout.Content!).GetVisualDescendants().OfType<ComboBox>()
             .SingleOrDefault(combo => ReferenceEquals(combo.ItemsSource, filters.DeviceOptions));
 
     [AvaloniaFact]
@@ -114,7 +124,8 @@ public sealed class DeviceFilterBarTests
                 Dispatcher.UIThread.RunJobs();
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
-                var combo = FindDeviceComboBox(window, filters);
+                var flyout = OpenFilterFlyout(window);
+                var combo = FindDeviceComboBox(flyout, filters);
                 Assert.NotNull(combo);
                 var panel = combo!.GetVisualParent() as StackPanel;
                 Assert.NotNull(panel);

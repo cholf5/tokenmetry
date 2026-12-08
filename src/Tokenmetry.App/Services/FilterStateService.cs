@@ -577,6 +577,54 @@ public sealed class FilterStateService : ObservableObject
         }
     }
 
+    /// <summary>
+    /// 把五个维度筛选一次性恢复为「全部」（时间范围不动——它是视图档位，不是筛选条件）。
+    /// 不走五个 setter 逐个赋值：那会让各页 VM 收到五次 <see cref="PropertyChanged"/>、各重查一轮。
+    /// 这里直接改字段后单发 INPC 空串「全属性变更」——绑定全部刷新、各页按整页重查一次
+    /// （空串约定见 <see cref="OnTranslationsPropertyChanged"/> 与各页 OnFilterPropertyChanged）。
+    /// </summary>
+    public void ResetDimensionFilters()
+    {
+        RunOnUi(() =>
+        {
+            var changed = false;
+            if (!ReferenceEquals(_agent, AgentOption.All))
+            {
+                _agent = AgentOption.All;
+                changed = true;
+            }
+
+            if (!ReferenceEquals(_model, ModelFilterOption.All))
+            {
+                _model = ModelFilterOption.All;
+                changed = true;
+            }
+
+            if (!ReferenceEquals(_project, ProjectFilterOption.All))
+            {
+                _project = ProjectFilterOption.All;
+                changed = true;
+            }
+
+            if (!ReferenceEquals(_device, DeviceFilterOption.All))
+            {
+                _device = DeviceFilterOption.All;
+                changed = true;
+            }
+
+            if (!ReferenceEquals(_host, HostFilterOption.All))
+            {
+                _host = HostFilterOption.All;
+                changed = true;
+            }
+
+            if (changed)
+            {
+                OnPropertyChanged(string.Empty);
+            }
+        });
+    }
+
     private void OnTranslationsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Translations.CurrentLanguage))

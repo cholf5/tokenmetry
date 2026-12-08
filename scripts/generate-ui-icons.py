@@ -51,6 +51,7 @@ UNPKG = f"https://unpkg.com/lucide-static@{LUCIDE_VERSION}/icons"
 #   ArrowUp/ArrowDown —— 成本分析页输入/输出成本占比卡（原 ↓ / ↑ 文本字形，I-040 同源问题）。
 #   Close —— 顶栏时间范围弹层「我的预设」行删除按钮（D-020）。
 #   Share —— 总览页页头的分享海报入口（弱图标按钮，贴在页面标题右侧）。
+#   Filter —— 顶栏筛选入口（D-030：五个维度下拉收进筛选弹层后，入口按钮带漏斗图标）。
 ICONS: list[tuple[str, str]] = [
     ("House", "house"),
     ("Table", "table"),
@@ -72,6 +73,7 @@ ICONS: list[tuple[str, str]] = [
     ("ArrowDown", "arrow-down"),
     ("Close", "x"),
     ("Share", "share-2"),
+    ("Filter", "filter"),
 ]
 
 SVG_NS = "{http://www.w3.org/2000/svg}"

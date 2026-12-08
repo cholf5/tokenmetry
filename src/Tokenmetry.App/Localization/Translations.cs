@@ -67,6 +67,9 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(TopbarProject)] = "项目",
         [nameof(TopbarDevice)] = "设备",
         [nameof(TopbarHost)] = "宿主",
+        [nameof(TopbarFilters)] = "筛选",
+        [nameof(TopbarFilterReset)] = "重置全部",
+        [nameof(TopbarFilterClearTooltipFormat)] = "清除{0}筛选：{1}",
         [nameof(AllHosts)] = "所有宿主",
         [nameof(StatusStarting)] = "启动中…",
         [nameof(StatusScanning)] = "正在扫描本地数据…",
@@ -803,6 +806,9 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(TopbarProject)] = "Project",
         [nameof(TopbarDevice)] = "Device",
         [nameof(TopbarHost)] = "Host",
+        [nameof(TopbarFilters)] = "Filters",
+        [nameof(TopbarFilterReset)] = "Reset all",
+        [nameof(TopbarFilterClearTooltipFormat)] = "Clear {0} filter: {1}",
         [nameof(AllHosts)] = "All hosts",
         [nameof(StatusStarting)] = "Starting…",
         [nameof(StatusScanning)] = "Scanning local data…",
@@ -1678,6 +1684,15 @@ public sealed partial class Translations : INotifyPropertyChanged
     public string TopbarDevice => Get();
     /// <summary>顶栏宿主筛选标签。</summary>
     public string TopbarHost => Get();
+
+    /// <summary>顶栏筛选入口（弹层标题 + 按钮文案）。</summary>
+    public string TopbarFilters => Get();
+
+    /// <summary>筛选弹层「重置全部」。</summary>
+    public string TopbarFilterReset => Get();
+
+    /// <summary>已启用筛选芯片的清除提示（{0}=维度名，{1}=当前值）。</summary>
+    public string TopbarFilterClearTooltipFormat => Get();
 
     /// <summary>宿主筛选"不过滤"哨兵文案。</summary>
     public string AllHosts => Get();

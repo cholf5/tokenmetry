@@ -232,7 +232,7 @@ public class AppShellTests
     }
 
     [AvaloniaFact]
-    public void Topbar_contains_time_range_agent_filters_data_status_and_settings_entry()
+    public void Topbar_contains_time_range_filter_entry_data_status_and_settings_entry()
     {
         var vm = CreateIsolatedShellViewModel();
         var window = new MainWindow { DataContext = vm };
@@ -240,17 +240,24 @@ public class AppShellTests
         Dispatcher.UIThread.RunJobs();
 
         var topBar = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "TopBar");
-        var combos = topBar.GetVisualDescendants().OfType<ComboBox>().ToList();
-        Assert.Equal(5, combos.Count); // Agent + Model + Project + Device + Host（D-020 时间范围改档名按钮；设备下拉仅同步开启可见，hidden 时仍在可视树）
 
         // 时间范围（D-020 选择器）：默认最近 7 天；内置 8 档 + 自定义哨兵（预设未装载），档名按钮取 VM 面
-        var timeButton = topBar.GetVisualDescendants().OfType<DropDownButton>().First();
-        var picker = Assert.IsType<TimeRangePicker>(timeButton.Parent!);
+        var picker = topBar.GetVisualDescendants().OfType<TimeRangePicker>().Single();
+        var timeButton = picker.GetVisualDescendants().OfType<DropDownButton>().Single();
         Assert.Same(vm.TimePicker, picker.DataContext);
         Assert.Equal(TimeRangeOption.Default.Id, vm.TimePicker.FilterState.TimeRange.Id);
         Assert.Equal(9, vm.TimePicker.FilterState.TimeRangeOptions.Count);
 
-        // D-020 修正项 1/2 回归锁：触发按钮文字观感与相邻筛选下拉一致——颜色（Semi 默认按钮是
+        // 五个维度下拉已收进筛选弹层：顶栏只留一个筛选入口（不再常驻五组标签 + 固定宽下拉）
+        var filterButton = topBar.GetVisualDescendants().OfType<DropDownButton>()
+            .Single(b => b.Name == "FilterButton");
+        var flyout = Assert.IsType<Flyout>(filterButton.Flyout);
+        flyout.ShowAt(filterButton);
+        Dispatcher.UIThread.RunJobs();
+        var combos = ((Control)flyout.Content!).GetVisualDescendants().OfType<ComboBox>().ToList();
+        Assert.Equal(5, combos.Count); // Agent + Model + Project + Device + Host
+
+        // D-020 修正项 1/2 回归锁：时间触发按钮文字观感与筛选下拉一致——颜色（Semi 默认按钮是
         // 主色蓝）与字重（Semi 按钮默认 DemiBold，下拉为 Normal）双维度；字号两边同 14 一并锁住。
         // 颜色按值比较——同名画刷经不同装载路径非同实例，实例断言不可靠（Q-014 教训）。
         var agentBrush = Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(combos[0].Foreground);
@@ -265,10 +272,9 @@ public class AppShellTests
         Assert.Equal(AgentOption.All, agentCombo.SelectedItem);
         Assert.True(agentCombo.ItemCount >= 1, "Agent 下拉至少应有\"所有 Agent\"哨兵项");
 
-        // 数据状态：就绪 + 初始"尚未刷新"
+        // 数据状态：初始「启动中…」（不伪装就绪）；就绪且已刷新后摘要收成短时刻
         var texts = topBar.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).ToList();
-        Assert.Contains(vm.DataStatusText, texts);
-        Assert.Contains("尚未刷新", texts);
+        Assert.Contains(vm.DataStatusSummaryText, texts);
 
         // 顶栏两个 icon-btn：⟳ 手动刷新（接外壳刷新线）+ ⚙ 设置入口——按命令定位，不依赖顺序
         Assert.Contains(
@@ -286,18 +292,27 @@ public class AppShellTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    [AvaloniaFact]
-    public async Task Topbar_all_six_filter_groups_keep_data_status_inside_window()
+    /// <summary>打开顶栏筛选弹层（Flyout 内容不在主窗口视觉树内，断言必须从 flyout.Content 取）。</summary>
+    private static Flyout OpenFilterFlyout(Border topBar)
     {
-        // 2026-11-25 回归锁：六个筛选组同时在场（时间范围 + 五个下拉；设备下拉随同步开启出现）时，
-        // 下拉宽度固定（Agent 120 / 其余 108），右侧数据状态块与刷新/设置按钮必须留在窗口内——
-        // 早先只设 MinWidth 时，宽档（120~140）叠加长选项会把顶栏 Auto 列总宽撑过 1280，状态块被挤出。
-        // 同时锁住「宽度不随选中项文本自适应」：选中超长模型名后下拉宽度不变，文本以省略号截断、
-        // 完整值挂在 ToolTip 上。
+        var button = topBar.GetVisualDescendants().OfType<DropDownButton>()
+            .Single(b => b.Name == "FilterButton");
+        var flyout = Assert.IsType<Flyout>(button.Flyout);
+        flyout.ShowAt(button);
+        Dispatcher.UIThread.RunJobs();
+        return flyout;
+    }
+
+    [AvaloniaFact]
+    public async Task Topbar_five_filters_live_in_flyout_and_fit_minimum_window()
+    {
+        // 2026-12-08 回归锁：五个筛选维度收进弹层后，顶栏在 MinWidth 960 下不再溢出；
+        // 弹层字段有 340px 宽，长模型名不挤压顶栏、仍以省略号收尾并挂完整值 ToolTip。
+        // 同时锁住芯片出现时顶栏右侧（状态/刷新/设置）仍留在窗口内。
         var vm = CreateIsolatedShellViewModel();
         var filters = vm.Filters;
         filters.IsSyncEnabled = true;
-        var window = new MainWindow { DataContext = vm };
+        var window = new MainWindow { DataContext = vm, Width = 960, Height = 640 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
 
@@ -310,13 +325,13 @@ public class AppShellTests
         Dispatcher.UIThread.RunJobs();
 
         var topBar = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "TopBar");
-        var combos = topBar.GetVisualDescendants().OfType<ComboBox>().ToList();
+        var flyout = OpenFilterFlyout(topBar);
+        var combos = ((Control)flyout.Content!).GetVisualDescendants().OfType<ComboBox>().ToList();
         Assert.Equal(5, combos.Count);
         Assert.All(combos, c => Assert.True(c.IsEffectivelyVisible, "同步开启后设备下拉应可见"));
-        Assert.Equal(120, combos[0].Bounds.Width); // Agent：容得下「所有 Agent」
-        Assert.All(combos.Skip(1), c => Assert.Equal(108, c.Bounds.Width)); // 四字标签
+        Assert.All(combos, c => Assert.True(c.Bounds.Width >= 280, $"弹层字段应铺满内容宽，实际 {c.Bounds.Width:0.#}"));
 
-        // 选中超长模型名：宽度不变（不再自适应撑开），文本字符省略，ToolTip 给完整值
+        // 选中超长模型名：字段宽度不变（340 内容宽），文本字符省略，ToolTip 给完整值
         var longModel = new ModelFilterOption(
             "joy-maas/deepseek-flash-latest", "joy-maas/deepseek-flash-latest");
         filters.UpdateModelOptions(new[] { ModelFilterOption.All, longModel });
@@ -327,7 +342,7 @@ public class AppShellTests
 
         var modelCombo = combos[1];
         Assert.Same(longModel, modelCombo.SelectedItem);
-        Assert.Equal(108, modelCombo.Bounds.Width);
+        Assert.True(modelCombo.Bounds.Width >= 280);
         var modelLabel = modelCombo.GetVisualDescendants().OfType<TextBlock>()
             .First(t => t.Text == longModel.Label);
         Assert.Equal(TextTrimming.CharacterEllipsis, modelLabel.TextTrimming);
@@ -336,6 +351,21 @@ public class AppShellTests
             modelLabel.Bounds.Width <= modelCombo.Bounds.Width,
             $"截断后的标签宽 {modelLabel.Bounds.Width:0.#} 不应超出下拉宽度 {modelCombo.Bounds.Width:0.#}");
 
+        // 再叠一个 Agent 芯片：顶栏 Auto 列总宽不因芯片膨胀，右侧状态/按钮仍在 960 窗口内。
+        // 选中值必须在选项清单里（TwoWay ComboBox 会把不在清单中的 SelectedItem 回写 null）。
+        var agent = new AgentOption("claude-code", "Claude Code");
+        filters.UpdateAgentOptions(new[] { AgentOption.All, agent });
+        filters.Agent = agent;
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Equal("claude-code", filters.Agent.Id);
+        Assert.NotEmpty(vm.ActiveFilterChips);
+        // 有生效筛选时，弹层「重置全部」出现
+        var resetButton = ((Control)flyout.Content!).GetVisualDescendants().OfType<Button>()
+            .Single(b => b.Command == vm.ResetFiltersCommand);
+        Assert.True(resetButton.IsEffectivelyVisible);
         foreach (var child in ((Grid)topBar.Child!).Children.Where(c => c.IsVisible))
         {
             var right = child.TranslatePoint(default, topBar)!.Value.X + child.Bounds.Width;
@@ -505,8 +535,8 @@ public class AppShellTests
     [AvaloniaFact]
     public void Keyboard_tab_traversal_reaches_topbar_filters_settings_and_navigation()
     {
-        // Q-002 键盘可达性锁：Tab 遍历主窗口，顶栏全局筛选（时间选择器按钮 + Agent/Model/Project 下拉）、
-        // 设置入口、侧栏导航全部可达
+        // Q-002 键盘可达性锁：Tab 遍历主窗口，顶栏时间选择器、筛选入口、设置入口、侧栏导航全部可达；
+        // 五个维度下拉收在筛选弹层里（独立焦点域），弹层打开后首个下拉可聚焦。
         // （可视焦点 ring 的观感属 Semi 控件模板 + 真机复核范畴，headless 只锁遍历可达性）。
         var vm = CreateIsolatedShellViewModel();
         var window = new MainWindow { DataContext = vm };
@@ -514,11 +544,12 @@ public class AppShellTests
         Dispatcher.UIThread.RunJobs();
 
         var topBar = window.GetVisualDescendants().OfType<Border>().First(b => b.Name == "TopBar");
-        var combos = topBar.GetVisualDescendants().OfType<ComboBox>().ToList();
-        Assert.Equal(5, combos.Count); // Agent + Model + Project + Device + Host（D-020 时间范围改档名按钮；设备下拉仅同步开启可见，hidden 时仍在可视树）
-        var timeButton = topBar.GetVisualDescendants().OfType<DropDownButton>().First();
+        var timeButton = topBar.GetVisualDescendants().OfType<TimeRangePicker>().Single()
+            .GetVisualDescendants().OfType<DropDownButton>().Single();
+        var filterButton = topBar.GetVisualDescendants().OfType<DropDownButton>()
+            .Single(b => b.Name == "FilterButton");
         var settingsButton = topBar.GetVisualDescendants().OfType<Button>()
-            .First(b => b.Classes.Contains("icon-btn"));
+            .First(b => b.Command == vm.OpenSettingsCommand);
         var navList = window.GetVisualDescendants().OfType<ListBox>().Single(lb => lb.Classes.Contains("nav-list"));
 
         var visited = new List<Control>();
@@ -534,7 +565,7 @@ public class AppShellTests
             }
 
             var allReached =
-                visited.Contains(timeButton) && visited.Contains(combos[0]) &&
+                visited.Contains(timeButton) && visited.Contains(filterButton) &&
                 visited.Contains(settingsButton) &&
                 visited.Any(c => c == navList || (c is ListBoxItem item && navList.IsVisualAncestorOf(item)));
             if (allReached)
@@ -544,11 +575,19 @@ public class AppShellTests
         }
 
         Assert.Contains(timeButton, visited);         // 全局时间范围选择器（D-020 档名按钮）
-        Assert.Contains(combos[0], visited);          // 全局 Agent 下拉
+        Assert.Contains(filterButton, visited);       // 全局筛选入口
         Assert.Contains(settingsButton, visited);     // 顶栏设置入口
         Assert.Contains(visited, c => c == navList || (c is ListBoxItem item && navList.IsVisualAncestorOf(item)));
         // 焦点始终在窗口内（没有逃逸到不可见层）
         Assert.All(visited, c => Assert.True(window.IsVisualAncestorOf(c), "焦点控件应在主窗口可视树内"));
+
+        // 筛选弹层打开后，五个维度下拉可聚焦（弹层是独立焦点域）
+        var flyout = Assert.IsType<Flyout>(filterButton.Flyout);
+        flyout.ShowAt(filterButton);
+        Dispatcher.UIThread.RunJobs();
+        var combos = ((Control)flyout.Content!).GetVisualDescendants().OfType<ComboBox>().ToList();
+        Assert.Equal(5, combos.Count);
+        Assert.True(combos[0].Focus(), "Agent 下拉应可获取键盘焦点");
 
         window.Close();
         Dispatcher.UIThread.RunJobs();

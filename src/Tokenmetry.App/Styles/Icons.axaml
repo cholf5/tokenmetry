@@ -84,5 +84,7 @@
     <StreamGeometry x:Key="AppIconArrowDown">M12 5v14 M19 12 l-7 7-7-7</StreamGeometry>
     <!-- share（lucide share-2：端圆 + 连线，语义是「把这张图发出去」；总览页页头的海报入口） -->
     <StreamGeometry x:Key="AppIconShare">M 15 5 a 3 3 0 1 0 6 0 a 3 3 0 1 0 -6 0 M 3 12 a 3 3 0 1 0 6 0 a 3 3 0 1 0 -6 0 M 15 19 a 3 3 0 1 0 6 0 a 3 3 0 1 0 -6 0 M8.59 13.51l6.83 3.98 M15.41 6.51l-6.82 3.98</StreamGeometry>
+    <!-- filter（漏斗，顶栏筛选入口；2026-12-08 五个维度下拉收进筛选弹层） -->
+    <StreamGeometry x:Key="AppIconFilter">M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z</StreamGeometry>
 
 </ResourceDictionary>
