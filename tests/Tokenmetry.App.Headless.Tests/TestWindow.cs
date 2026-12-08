@@ -82,6 +82,13 @@ internal static class TestWindowTracker
         {
             try
             {
+                // MainWindow.OnClosing 会把「用户关窗」改成缩到托盘并取消 Close()，直接 Close()
+                // 在 headless 里不会脱树。先显式摘掉 Content / DataContext：Heatmap 等控件因此
+                // 一定收到 Detached 并退订，外壳 VM 也一定被 Dispose；窗口本身留给平台回收。
+                var dataContext = window.DataContext;
+                window.Content = null;
+                window.DataContext = null;
+                (dataContext as IDisposable)?.Dispose();
                 window.Close();
             }
             catch (Exception)
