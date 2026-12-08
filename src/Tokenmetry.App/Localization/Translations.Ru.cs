@@ -580,6 +580,8 @@ public sealed partial class Translations
         [nameof(ChartTipSessionsFormat)] = "сессий: {0}",
         [nameof(ChartTipHourNotYet)] = "ещё не наступил",
         [nameof(AttributionSessionStart)] = "сгруппировано по времени начала сессии",
+        [nameof(AttributionRecordTimestamp)] = "сгруппировано по времени использования",
+        [nameof(TrendUnattributedNoteFormat)] = "{0} tokens без отметки времени с точностью до минуты не входят в почасовое распределение",
 
         // ── Обнаружение аномалий ──
         [nameof(AnomalyCostSpikeFormat)] = "Затраты сегодня — {1:0.0}× от среднего за {0} дн.",

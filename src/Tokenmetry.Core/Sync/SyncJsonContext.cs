@@ -17,6 +17,7 @@ namespace Tokenmetry.Core.Sync;
 [JsonSerializable(typeof(RegisterDeviceRequest))]
 [JsonSerializable(typeof(RegisterDeviceResponse))]
 [JsonSerializable(typeof(UsageFact))]
+[JsonSerializable(typeof(List<HourlyUsageSlot>))]
 [JsonSerializable(typeof(SessionFact))]
 [JsonSerializable(typeof(SyncDeviceInfo))]
 [JsonSerializable(typeof(LeaderboardPreferenceRequest))]

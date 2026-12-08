@@ -51,6 +51,33 @@ public sealed class SyncEndpointsTests
     }
 
     [Fact]
+    public async Task Push_round_trips_hourly_slots_for_single_day_trend()
+    {
+        await using var factory = new RelayFactory(token: "abc");
+        using var devA = RelayTestSync.Client(factory);
+        using var devB = RelayTestSync.Client(factory);
+        await RelayTestSync.RegisterAsync(devA, "devA", "Desktop A");
+        await RelayTestSync.RegisterAsync(devB, "devB", "Laptop B");
+
+        var row = RelayTestSync.UsageRow("devA", "2026-06-19", 900, 1.20m, T1);
+        row.Hourly =
+        [
+            new HourlyUsageSlot { Hour = 9, TotalTokens = 600, InputTokens = 600, KnownCostUsd = 0.8m },
+            new HourlyUsageSlot { Hour = 14, TotalTokens = 300, InputTokens = 300, KnownCostUsd = 0.4m },
+        ];
+
+        (await RelayTestSync.PushAsync(devA, "devA", new SyncPushRequest(
+            new List<UsageFact> { row },
+            new List<SessionFact>()))).EnsureSuccessStatusCode();
+
+        var pulled = await RelayTestSync.PullAsync(devB, "devB", since: 0);
+        var pulledRow = pulled.UsageFacts.Should().ContainSingle().Subject;
+        pulledRow.Hourly.Should().HaveCount(2, "小时槽是行属性，不改变行身份，原样随同步载荷往返");
+        pulledRow.Hourly!.Single(slot => slot.Hour == 9).TotalTokens.Should().Be(600);
+        pulledRow.Hourly!.Single(slot => slot.Hour == 14).KnownCostUsd.Should().Be(0.4m);
+    }
+
+    [Fact]
     public async Task Full_snapshot_replaces_device_rows_and_bumps_epoch()
     {
         await using var factory = new RelayFactory(token: "abc");

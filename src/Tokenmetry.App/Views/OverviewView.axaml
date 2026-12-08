@@ -237,10 +237,18 @@
                                   DailyPoints="{Binding DailyPoints}"
                                   HourlyDistribution="{Binding HourlyDistribution}"
                                   HourlyCutoffHour="{Binding HourlyCutoffHour}"/>
-                    <TextBlock Classes="page-subtitle"
-                               Text="{Binding AttributionSessionStart, Source={x:Static loc:Translations.Instance}}"
-                               IsVisible="{Binding IsSingleDayWindow}" TextWrapping="Wrap"/>
-                    <!-- unknown 占比标注（粗粒度时间戳会话未入桶）：与时间分析页同一实现 -->
+                    <!-- 口径标注随数据实际归因方式切换（旧的会话开始归因 / 新的用量发生时间归因）；
+                         用静态翻译绑定而不是 VM 字符串，语言切换时经 Translations 重译 -->
+                    <StackPanel IsVisible="{Binding IsSingleDayWindow}">
+                        <TextBlock Classes="page-subtitle"
+                                   Text="{Binding AttributionSessionStart, Source={x:Static loc:Translations.Instance}}"
+                                   IsVisible="{Binding !IsRecordTimestampAttribution}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="page-subtitle"
+                                   Text="{Binding AttributionRecordTimestamp, Source={x:Static loc:Translations.Instance}}"
+                                   IsVisible="{Binding IsRecordTimestampAttribution}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <!-- 未归集标注：按用量发生时间归因时是「无法归小时的 token 残差」（曲线 + 残差 = KPI），
+                         退回会话开始归因时沿用时间分析页的 unknown 会话文案 -->
                     <TextBlock Classes="page-subtitle" Text="{Binding HourlyUnknownNoteText}"
                                IsVisible="{Binding HasHourlyUnknownNote}" TextWrapping="Wrap"/>
                 </StackPanel>
@@ -452,9 +460,16 @@
                                   DailyPoints="{Binding DailyPoints}"
                                   HourlyDistribution="{Binding HourlyDistribution}"
                                   HourlyCutoffHour="{Binding HourlyCutoffHour}"/>
-                    <TextBlock Classes="page-subtitle"
-                               Text="{Binding AttributionSessionStart, Source={x:Static loc:Translations.Instance}}"
-                               IsVisible="{Binding IsSingleDayWindow}" TextWrapping="Wrap"/>
+                    <!-- 口径标注随数据实际归因方式切换（旧的会话开始归因 / 新的用量发生时间归因）；
+                         用静态翻译绑定而不是 VM 字符串，语言切换时经 Translations 重译 -->
+                    <StackPanel IsVisible="{Binding IsSingleDayWindow}">
+                        <TextBlock Classes="page-subtitle"
+                                   Text="{Binding AttributionSessionStart, Source={x:Static loc:Translations.Instance}}"
+                                   IsVisible="{Binding !IsRecordTimestampAttribution}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="page-subtitle"
+                                   Text="{Binding AttributionRecordTimestamp, Source={x:Static loc:Translations.Instance}}"
+                                   IsVisible="{Binding IsRecordTimestampAttribution}" TextWrapping="Wrap"/>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </Grid>

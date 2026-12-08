@@ -80,6 +80,7 @@ internal sealed class RelayDatabase(string dbPath)
                 cache_read_tokens INTEGER NOT NULL DEFAULT 0,
                 total_tokens INTEGER NOT NULL DEFAULT 0,
                 cost_usd TEXT,
+                hourly_json TEXT,
                 updated_at TEXT NOT NULL,
                 seq INTEGER NOT NULL,
                 PRIMARY KEY (account_id, device_id, day, grain, agent, model, provider, project, host)
@@ -176,6 +177,7 @@ internal sealed class RelayDatabase(string dbPath)
                     cache_read_tokens INTEGER NOT NULL DEFAULT 0,
                     total_tokens INTEGER NOT NULL DEFAULT 0,
                     cost_usd TEXT,
+                    hourly_json TEXT,
                     updated_at TEXT NOT NULL,
                     seq INTEGER NOT NULL,
                     PRIMARY KEY (account_id, device_id, day, grain, agent, model, provider, project, host)
@@ -208,6 +210,14 @@ internal sealed class RelayDatabase(string dbPath)
         if (!deviceColumns.Contains("data_epoch"))
         {
             await ExecuteAsync(connection, "ALTER TABLE devices ADD COLUMN data_epoch INTEGER NOT NULL DEFAULT 0", ct);
+        }
+
+        // 小时分布透传列（D-027 单日趋势）：属性列，不进主键。旧库补列即用；
+        // 旧客户端不推该属性（NULL），新客户端升级后随 LWW 行更新自然带上。
+        var usageColumnsAfterUpgrade = await ReadColumnsAsync(connection, "usage_rows", ct);
+        if (!usageColumnsAfterUpgrade.Contains("hourly_json"))
+        {
+            await ExecuteAsync(connection, "ALTER TABLE usage_rows ADD COLUMN hourly_json TEXT", ct);
         }
     }
 

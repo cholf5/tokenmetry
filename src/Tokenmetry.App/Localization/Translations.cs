@@ -639,6 +639,8 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(ChartTipSessionsFormat)] = "{0} 个会话",
         [nameof(ChartTipHourNotYet)] = "尚未到达",
         [nameof(AttributionSessionStart)] = "按会话开始时间归集",
+        [nameof(AttributionRecordTimestamp)] = "按用量发生时间归集",
+        [nameof(TrendUnattributedNoteFormat)] = "另有 {0} tokens 无分钟级时间戳，未计入小时分布",
 
         // ── 异常检测（DashboardViewModel → AnomalyDetected 事件 → 弹层 KPI 徽标；toast 通道 Q-016 删除）──
         [nameof(AnomalyCostSpikeFormat)] = "今日成本是过去 {0} 日均值的 {1:0.0} 倍",
@@ -1258,6 +1260,8 @@ public sealed partial class Translations : INotifyPropertyChanged
         [nameof(ChartTipSessionsFormat)] = "{0} sessions",
         [nameof(ChartTipHourNotYet)] = "not reached yet",
         [nameof(AttributionSessionStart)] = "grouped by session start time",
+        [nameof(AttributionRecordTimestamp)] = "grouped by when usage occurred",
+        [nameof(TrendUnattributedNoteFormat)] = "{0} tokens without minute-level timestamps are not included in the hourly distribution",
 
         [nameof(AnomalyCostSpikeFormat)] = "Today's cost is {1:0.0}× the {0}-day average",
 
@@ -2365,6 +2369,8 @@ public sealed partial class Translations : INotifyPropertyChanged
     public string ChartTipSessionsFormat => Get();
     public string ChartTipHourNotYet => Get();
     public string AttributionSessionStart => Get();
+    public string AttributionRecordTimestamp => Get();
+    public string TrendUnattributedNoteFormat => Get();
 
     // ── 异常检测 ──
     public string AnomalyCostSpikeFormat => Get();

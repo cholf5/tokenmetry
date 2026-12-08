@@ -86,6 +86,14 @@ public class UsageFact
     public decimal? CostUsd { get; set; }
 
     /// <summary>
+    /// 本行用量的本地小时分布（按用量事件发生时间归桶；仅分钟级时间戳的精确记录参与）。
+    /// 只出现在 full 粒度行；null / 空 = 该行没有可归小时的用法（CLI 分解行、日粒度来源、
+    /// 旧版本写入的行、或尚未升级的远端设备）。Σ TotalTokens ≤ <see cref="TotalTokens"/>，
+    /// 差值是查询侧可见的「未按小时归集」残差。随同步载荷原样传输、接收端不重算。
+    /// </summary>
+    public List<HourlyUsageSlot>? Hourly { get; set; }
+
+    /// <summary>
     /// 行版本时间戳（UTC "O" 文本）。本地写路径忽略此值（由 store 盖戳）；
     /// 同步载荷必带——接收端按它做 LWW，永不重盖。
     /// </summary>

@@ -18,6 +18,8 @@ public static class UsageFactsMapper
     /// 把统一记录聚合为 full 粒度（day × agent × model × project）facts。
     /// cost 取已知 costUSD 之和，全部未知时为 null（缺口由 I-003 定价引擎补全）。
     /// 项目展示名取 <see cref="UsageRecord.ProjectPath"/> 的末段（I-005）。
+    /// 每行同时带上按<b>用量事件发生时间</b>归桶的本地小时分布（<see cref="UsageFact.Hourly"/>）：
+    /// 单日趋势图的曲线加总因此能与 KPI 对齐，不再依赖会话开始时间归因。
     /// <paramref name="pricedCosts"/>：定价引擎的补价侧表（按记录引用）——记录实例可能被
     /// 增量扫描器跨刷新复用，补价不得写回记录（否则下次刷新被 LogCost 短路锁死旧价）。
     /// </summary>
@@ -40,24 +42,29 @@ public static class UsageFactsMapper
                 Host = record.Host ?? string.Empty,
                 Project = record.EffectiveProjectPath ?? string.Empty,
             })
-            .Select(group => new UsageFact
+            .Select(group =>
             {
-                Day = group.Key.Day,
-                Grain = UsageFactGrain.Full,
-                Agent = group.Key.Agent,
-                Model = group.Key.Model,
-                Provider = group.Key.Provider,
-                Host = group.Key.Host,
-                Project = group.Key.Project,
-                ProjectDisplayName = ResolveProjectDisplayName(group, group.Key.Project),
-                InputTokens = group.Sum(record => record.InputTokens),
-                OutputTokens = group.Sum(record => record.OutputTokens),
-                CacheCreationTokens = group.Sum(record => record.CacheCreationTokens),
-                CacheCreationEphemeral5mTokens = group.Sum(record => record.CacheCreationEphemeral5mTokens),
-                CacheCreationEphemeral1hTokens = group.Sum(record => record.CacheCreationEphemeral1hTokens),
-                CacheReadTokens = group.Sum(record => record.CacheReadTokens),
-                TotalTokens = group.Sum(record => record.TotalTokens),
-                CostUsd = SumCosts(group.Select(record => LookupCost(record, pricedCosts))),
+                var grouped = group.ToList();
+                return new UsageFact
+                {
+                    Day = group.Key.Day,
+                    Grain = UsageFactGrain.Full,
+                    Agent = group.Key.Agent,
+                    Model = group.Key.Model,
+                    Provider = group.Key.Provider,
+                    Host = group.Key.Host,
+                    Project = group.Key.Project,
+                    ProjectDisplayName = ResolveProjectDisplayName(grouped, group.Key.Project),
+                    InputTokens = grouped.Sum(record => record.InputTokens),
+                    OutputTokens = grouped.Sum(record => record.OutputTokens),
+                    CacheCreationTokens = grouped.Sum(record => record.CacheCreationTokens),
+                    CacheCreationEphemeral5mTokens = grouped.Sum(record => record.CacheCreationEphemeral5mTokens),
+                    CacheCreationEphemeral1hTokens = grouped.Sum(record => record.CacheCreationEphemeral1hTokens),
+                    CacheReadTokens = grouped.Sum(record => record.CacheReadTokens),
+                    TotalTokens = grouped.Sum(record => record.TotalTokens),
+                    CostUsd = SumCosts(grouped.Select(record => LookupCost(record, pricedCosts))),
+                    Hourly = BuildHourlySlots(grouped, tz, pricedCosts),
+                };
             })
             .OrderBy(fact => fact.Day, StringComparer.Ordinal)
             .ThenBy(fact => fact.Agent, StringComparer.Ordinal)
@@ -65,6 +72,65 @@ public static class UsageFactsMapper
             .ThenBy(fact => fact.Host, StringComparer.Ordinal)
             .ThenBy(fact => fact.Project, StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// 单行内按本地小时聚合精确记录（分钟级时间戳）。没有精确记录时返回 null——不把粗粒度
+    /// 记录伪造进任何小时；差值由查询侧作为「未按小时归集」残差展示。只输出非空小时（稀疏）。
+    /// </summary>
+    private static List<HourlyUsageSlot>? BuildHourlySlots(
+        IReadOnlyList<UsageRecord> records,
+        TimeZoneInfo timeZone,
+        IReadOnlyDictionary<UsageRecord, decimal?>? pricedCosts)
+    {
+        HourlyUsageSlot[]? slots = null;
+        foreach (var record in records)
+        {
+            if (!UsageTimestampPrecision.IsMinuteLevel(record.Timestamp, timeZone))
+            {
+                continue;
+            }
+
+            var hour = TimeZoneInfo.ConvertTime(record.Timestamp, timeZone).Hour;
+            slots ??= CreateEmptySlots();
+            var slot = slots[hour];
+            slot.InputTokens += record.InputTokens;
+            slot.OutputTokens += record.OutputTokens;
+            slot.CacheReadTokens += record.CacheReadTokens;
+            slot.TotalTokens += record.TotalTokens;
+            if (LookupCost(record, pricedCosts) is { } cost)
+            {
+                slot.KnownCostUsd = (slot.KnownCostUsd ?? 0m) + cost;
+            }
+            else
+            {
+                slot.HasUnknownCost = true;
+            }
+        }
+
+        if (slots is null)
+        {
+            return null;
+        }
+
+        return slots.Where(slot => slot.TotalTokens > 0
+                                   || slot.InputTokens > 0
+                                   || slot.OutputTokens > 0
+                                   || slot.CacheReadTokens > 0
+                                   || slot.KnownCostUsd is not null
+                                   || slot.HasUnknownCost)
+            .ToList();
+    }
+
+    private static HourlyUsageSlot[] CreateEmptySlots()
+    {
+        var slots = new HourlyUsageSlot[24];
+        for (var hour = 0; hour < slots.Length; hour++)
+        {
+            slots[hour] = new HourlyUsageSlot { Hour = hour };
+        }
+
+        return slots;
     }
 
     /// <summary>把统一记录聚合为 session 级 facts（session_id 为主键口径）；项目展示名取 ProjectPath 末段。补价侧表语义同 <see cref="ToUsageFacts"/>。</summary>

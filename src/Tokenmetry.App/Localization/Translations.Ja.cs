@@ -578,6 +578,8 @@ public sealed partial class Translations
         [nameof(ChartTipSessionsFormat)] = "{0} セッション",
         [nameof(ChartTipHourNotYet)] = "まだ到達していません",
         [nameof(AttributionSessionStart)] = "セッション開始時刻で集計",
+        [nameof(AttributionRecordTimestamp)] = "使用発生時刻で集計",
+        [nameof(TrendUnattributedNoteFormat)] = "分単位のタイムスタンプがない {0} tokens は時間別分布に含まれていません",
 
         // ── 異常検知 ──
         [nameof(AnomalyCostSpikeFormat)] = "今日のコストは過去 {0} 日平均の {1:0.0} 倍です",

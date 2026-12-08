@@ -578,6 +578,8 @@ public sealed partial class Translations
         [nameof(ChartTipSessionsFormat)] = "{0} 個工作階段",
         [nameof(ChartTipHourNotYet)] = "尚未到達",
         [nameof(AttributionSessionStart)] = "按工作階段開始時間歸集",
+        [nameof(AttributionRecordTimestamp)] = "按用量發生時間歸集",
+        [nameof(TrendUnattributedNoteFormat)] = "另有 {0} tokens 無分鐘級時間戳，未計入小時分佈",
 
         // ── 异常检测 ──
         [nameof(AnomalyCostSpikeFormat)] = "今日成本是過去 {0} 日均值的 {1:0.0} 倍",

@@ -447,6 +447,50 @@ public class UsageFactsMapperTests
     }
 
     [Fact]
+    public void ToUsageFacts_attaches_hourly_slots_for_precise_records_only()
+    {
+        // 08:10 与 08:50 是分钟级时间戳 → 进 08 点槽；UTC 午夜锚定的记录没有可信事件时间，
+        // 不进任何槽（差值由查询侧作为残差展示，不伪造）。
+        var early = CreateRecord(day: 19, hour: 8, minute: 10, inputTokens: 100, outputTokens: 15, costUsd: 0.1m);
+        var late = CreateRecord(day: 19, hour: 8, minute: 50, inputTokens: 200, outputTokens: 30, costUsd: 0.2m);
+        var midnight = CreateRecord(day: 19, hour: 0, minute: 0, inputTokens: 500, outputTokens: 0, costUsd: 0.5m);
+
+        var fact = UsageFactsMapper.ToUsageFacts(new[] { early, late, midnight }, Utc).Single();
+
+        fact.TotalTokens.Should().Be(early.TotalTokens + late.TotalTokens + midnight.TotalTokens);
+        fact.Hourly.Should().NotBeNull();
+        fact.Hourly.Should().ContainSingle("只有 08 点有精确记录");
+        var slot = fact.Hourly![0];
+        slot.Hour.Should().Be(8);
+        slot.TotalTokens.Should().Be(early.TotalTokens + late.TotalTokens);
+        slot.InputTokens.Should().Be(300);
+        slot.KnownCostUsd.Should().Be(0.3m);
+        slot.HasUnknownCost.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ToUsageFacts_hourly_slot_marks_unknown_cost()
+    {
+        var priced = CreateRecord(day: 19, hour: 9, minute: 5, inputTokens: 100, costUsd: 0.4m);
+        var unpriced = CreateRecord(day: 19, hour: 9, minute: 6, inputTokens: 100, costUsd: null);
+
+        var fact = UsageFactsMapper.ToUsageFacts(new[] { priced, unpriced }, Utc).Single();
+
+        var slot = fact.Hourly.Should().ContainSingle().Subject;
+        slot.KnownCostUsd.Should().Be(0.4m, "已知部分之和");
+        slot.HasUnknownCost.Should().BeTrue("缺价记录让该小时的成本成为已知下限，绝不折 0");
+    }
+
+    [Fact]
+    public void ToUsageFacts_leaves_hourly_null_when_no_precise_records()
+    {
+        var fact = UsageFactsMapper.ToUsageFacts(
+            new[] { CreateRecord(day: 19, hour: 0, minute: 0) }, Utc).Single();
+
+        fact.Hourly.Should().BeNull();
+    }
+
+    [Fact]
     public void ToSessionFacts_prefers_record_project_display_name()
     {
         var record = CreateRecord(day: 19, hour: 8, sessionId: "s1", project: "/work/foo");

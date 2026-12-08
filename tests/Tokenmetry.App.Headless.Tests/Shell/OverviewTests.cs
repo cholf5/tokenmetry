@@ -640,6 +640,38 @@ public class OverviewTests
     }
 
     [AvaloniaFact]
+    public void Single_day_record_timestamp_distribution_uses_residual_note()
+    {
+        // 按用量发生时间归因（新口径）：曲线 + 残差 = KPI；标注与残差文案走另一套。
+        var filters = new FilterStateService { TimeRange = TimeRangeOption.Today };
+        var hourly = new HourlyDistributionResult
+        {
+            Hours = Enumerable.Range(0, 24).Select(h => new HourlyUsageBucket { Hour = h, TotalTokens = h * 1_000 })
+                .ToList(),
+            UnknownSessionCount = 0,
+            UnknownTotalTokens = 118_000_000,
+            TimeZoneId = TimeZoneInfo.Local.Id,
+            Attribution = HourlyAttributionMode.RecordTimestamp,
+        };
+        var stub = new StubQueryService
+        {
+            Kpi = FixtureKpi,
+            Daily = ChartTestHelpers.AllPadded30(),
+            Hourly = hourly,
+        };
+
+        var vm = CreateVm(stub, filters);
+
+        Assert.True(vm.IsRecordTimestampAttribution);
+        Assert.Equal(
+            string.Format(
+                Translations.Instance.TrendUnattributedNoteFormat,
+                TrendChart.FormatCompactTokens(118_000_000)),
+            vm.HourlyUnknownNoteText);
+        Assert.True(vm.HasHourlyUnknownNote);
+    }
+
+    [AvaloniaFact]
     public void Multi_day_window_does_not_query_hourly_distribution()
     {
         // 默认 7 天档：小时查询一次都不发（多日窗口不走小时形态，不多付一次 sessions 读）

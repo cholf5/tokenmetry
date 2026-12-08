@@ -436,13 +436,15 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
-    /// <summary>海报用的单日小时分布：维度筛选照搬全局筛选，时间范围钉死到那一天。</summary>
+    /// <summary>海报用的单日小时分布：维度筛选照搬全局筛选，时间范围钉死到那一天。
+    /// 与总览页同口径走 <see cref="Tokenmetry.Core.Abstractions.IUsageQueryService.GetHourlyUsageDistributionAsync"/>
+    /// （按用量发生时间归桶；旧数据自动退回会话开始归因），海报趋势与 KPI 不再各算一套。</summary>
     private async Task<HourlyDistributionResult?> LoadHourlyForPosterAsync(
         UsageQueryFilter filter, DateOnly day, CancellationToken ct)
     {
         try
         {
-            return await _usageQuery.GetHourlyDistributionAsync(
+            return await _usageQuery.GetHourlyUsageDistributionAsync(
                 NarrowPosterFilter(filter, UsageQueryFilter.FormatDay(day), UsageQueryFilter.FormatDay(day)), ct);
         }
         catch (Exception)

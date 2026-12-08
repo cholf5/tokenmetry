@@ -578,6 +578,8 @@ public sealed partial class Translations
         [nameof(ChartTipSessionsFormat)] = "{0} sessões",
         [nameof(ChartTipHourNotYet)] = "ainda não alcançado",
         [nameof(AttributionSessionStart)] = "agrupado pelo início da sessão",
+        [nameof(AttributionRecordTimestamp)] = "agrupado pelo momento de uso",
+        [nameof(TrendUnattributedNoteFormat)] = "{0} tokens sem carimbo de tempo em nível de minuto não entram na distribuição por hora",
 
         // ── Detecção de anomalias ──
         [nameof(AnomalyCostSpikeFormat)] = "O custo de hoje é {1:0.0}× a média de {0} dias",

@@ -50,8 +50,9 @@ public class SqliteUsageStoreTests : IAsyncLifetime
         facts.Should().ContainSingle();
         facts[0].CostUsd.Should().Be(1.23m);
         // 重复 Initialize 不重跑迁移：全部已注册版本各落账一次、顺序完整（迁移 3 起含设备维度，
-        // 迁移 4 起含设置同步账面，迁移 5 起 host 进主键，迁移 6 起远端设备数据 epoch）。
-        MigrationVersions().Should().Equal(1L, 2L, 3L, 4L, 5L, 6L);
+        // 迁移 4 起含设置同步账面，迁移 5 起 host 进主键，迁移 6 起远端设备数据 epoch，
+        // 迁移 7 起 usage_facts 带小时分布列）。
+        MigrationVersions().Should().Equal(1L, 2L, 3L, 4L, 5L, 6L, 7L);
     }
 
     /// <summary>I-036：provider 进入维度（三元组 agent × model × provider）——同模型不同 provider 分行的往返。</summary>

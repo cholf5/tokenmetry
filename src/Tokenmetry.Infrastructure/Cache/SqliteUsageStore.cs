@@ -316,6 +316,19 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
                 // 没有墓碑可删"的问题（协议没有行级 tombstone）。旧表补列即用，默认 0 = 尚未换过代。
                 await ExecuteAsync(connection, "ALTER TABLE remote_devices ADD COLUMN data_epoch INTEGER NOT NULL DEFAULT 0", ct);
             }),
+        new(
+            Version: 7,
+            Name: "usage-facts-hourly-json",
+            ApplyAsync: async (connection, ct) =>
+            {
+                // 单日趋势图改按「用量发生时间」归桶（D-027 路线 B 的轻量落地）：小时分布挂在
+                // full 粒度 facts 行上随行存储/同步，不进主键、不改行身份——旧行 hourly_json 为
+                // NULL，语义诚实（该行没有可归小时的用量），查询侧计入「未按小时归集」残差；
+                // 本地采集下一轮全量重扫即回填（增量扫描器每轮返回全量记录），远端设备升级后
+                // 随 LWW 行更新自然带上。中继 usage_rows 同名可空列做透传，旧中继丢弃该属性
+                // （JSON 未知属性忽略），不会污染行身份或排行榜。
+                await ExecuteAsync(connection, "ALTER TABLE usage_facts ADD COLUMN hourly_json TEXT", ct);
+            }),
     };
 
     private const string UpsertUsageFactSql = """
@@ -323,12 +336,12 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
             device, day, grain, agent, model, provider, project, project_display_name, host,
             input_tokens, output_tokens, cache_creation_tokens,
             cache_creation_ephemeral_5m_tokens, cache_creation_ephemeral_1h_tokens,
-            cache_read_tokens, total_tokens, cost_usd, updated_at)
+            cache_read_tokens, total_tokens, cost_usd, hourly_json, updated_at)
         VALUES (
             $device, $day, $grain, $agent, $model, $provider, $project, $projectDisplayName, $host,
             $inputTokens, $outputTokens, $cacheCreationTokens,
             $cacheCreationEphemeral5mTokens, $cacheCreationEphemeral1hTokens,
-            $cacheReadTokens, $totalTokens, $costUsd, $updatedAt)
+            $cacheReadTokens, $totalTokens, $costUsd, $hourlyJson, $updatedAt)
         ON CONFLICT(device, day, grain, agent, model, provider, project, host) DO UPDATE SET
             project_display_name = excluded.project_display_name,
             input_tokens = excluded.input_tokens,
@@ -339,10 +352,11 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
             cache_read_tokens = excluded.cache_read_tokens,
             total_tokens = excluded.total_tokens,
             cost_usd = excluded.cost_usd,
+            hourly_json = excluded.hourly_json,
             updated_at = excluded.updated_at
         -- A14 值变化检测：内容与现值完全一致时不更新（updated_at 保持原值），
         -- 否则每轮全量重聚合会把整个历史时间戳刷新，增量推送退化为每轮全量上传。
-        -- IS NOT 为 NULL 安全的相等比较（cost_usd 常为 NULL）。
+        -- IS NOT 为 NULL 安全的相等比较（cost_usd / hourly_json 常为 NULL）。
         WHERE excluded.project_display_name IS NOT project_display_name
            OR excluded.input_tokens IS NOT input_tokens
            OR excluded.output_tokens IS NOT output_tokens
@@ -352,6 +366,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
            OR excluded.cache_read_tokens IS NOT cache_read_tokens
            OR excluded.total_tokens IS NOT total_tokens
            OR excluded.cost_usd IS NOT cost_usd
+           OR excluded.hourly_json IS NOT hourly_json
         """;
 
     // 远端行落地（relay 设计 §4.2）：原样 device + updated_at，LWW 守卫——
@@ -362,12 +377,12 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
             device, day, grain, agent, model, provider, project, project_display_name, host,
             input_tokens, output_tokens, cache_creation_tokens,
             cache_creation_ephemeral_5m_tokens, cache_creation_ephemeral_1h_tokens,
-            cache_read_tokens, total_tokens, cost_usd, updated_at)
+            cache_read_tokens, total_tokens, cost_usd, hourly_json, updated_at)
         VALUES (
             $device, $day, $grain, $agent, $model, $provider, $project, $projectDisplayName, $host,
             $inputTokens, $outputTokens, $cacheCreationTokens,
             $cacheCreationEphemeral5mTokens, $cacheCreationEphemeral1hTokens,
-            $cacheReadTokens, $totalTokens, $costUsd, $updatedAt)
+            $cacheReadTokens, $totalTokens, $costUsd, $hourlyJson, $updatedAt)
         ON CONFLICT(device, day, grain, agent, model, provider, project, host) DO UPDATE SET
             project_display_name = excluded.project_display_name,
             input_tokens = excluded.input_tokens,
@@ -378,6 +393,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
             cache_read_tokens = excluded.cache_read_tokens,
             total_tokens = excluded.total_tokens,
             cost_usd = excluded.cost_usd,
+            hourly_json = excluded.hourly_json,
             updated_at = excluded.updated_at
         WHERE excluded.updated_at > usage_facts.updated_at
         """;
@@ -468,7 +484,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
         SELECT device, day, grain, agent, model, provider, project, project_display_name, host,
             input_tokens, output_tokens, cache_creation_tokens,
             cache_creation_ephemeral_5m_tokens, cache_creation_ephemeral_1h_tokens,
-            cache_read_tokens, total_tokens, cost_usd, updated_at
+            cache_read_tokens, total_tokens, cost_usd, updated_at, hourly_json
         FROM usage_facts
         ORDER BY device, day, grain, agent, model, provider, project, host
         """;
@@ -738,6 +754,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
         parameters.AddWithValue("$cacheReadTokens", fact.CacheReadTokens);
         parameters.AddWithValue("$totalTokens", fact.TotalTokens);
         AddCostParameter(parameters, "$costUsd", fact.CostUsd);
+        parameters.AddWithValue("$hourlyJson", (object?)HourlyUsageJson.Serialize(fact.Hourly) ?? DBNull.Value);
         parameters.AddWithValue("$updatedAt", updatedAt);
     }
 
@@ -763,6 +780,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
             TotalTokens = reader.GetInt64(15),
             CostUsd = ReadCost(reader, 16),
             UpdatedAt = ReadTimestamp(reader, 17),
+            Hourly = reader.IsDBNull(18) ? null : HourlyUsageJson.Deserialize(reader.GetString(18)),
         };
     }
 
@@ -1032,7 +1050,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
             SELECT device, day, grain, agent, model, provider, project, project_display_name, host,
                 input_tokens, output_tokens, cache_creation_tokens,
                 cache_creation_ephemeral_5m_tokens, cache_creation_ephemeral_1h_tokens,
-                cache_read_tokens, total_tokens, cost_usd, updated_at
+                cache_read_tokens, total_tokens, cost_usd, updated_at, hourly_json
             FROM usage_facts
             WHERE device = $device AND updated_at > $since
             ORDER BY updated_at, day, grain, agent, model, provider, project, host

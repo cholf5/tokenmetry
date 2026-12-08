@@ -578,6 +578,8 @@ public sealed partial class Translations
         [nameof(ChartTipSessionsFormat)] = "세션 {0}개",
         [nameof(ChartTipHourNotYet)] = "아직 도달하지 않음",
         [nameof(AttributionSessionStart)] = "세션 시작 시각 기준 집계",
+        [nameof(AttributionRecordTimestamp)] = "사용 발생 시각 기준 집계",
+        [nameof(TrendUnattributedNoteFormat)] = "분 단위 타임스탬프가 없는 {0} tokens는 시간별 분포에 포함되지 않습니다",
 
         // ── 이상 감지 ──
         [nameof(AnomalyCostSpikeFormat)] = "오늘 비용은 지난 {0}일 평균의 {1:0.0}배입니다",

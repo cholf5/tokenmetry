@@ -135,6 +135,10 @@ public partial class TrendChart : UserControl
         set => SetValue(HourlyCutoffHourProperty, value);
     }
 
+    /// <summary>当前小时数据的归因口径（工具提示文案用；由 <see cref="HourlyDistribution"/> 自带）。</summary>
+    private HourlyAttributionMode AttributionMode =>
+        HourlyDistribution?.Attribution ?? HourlyAttributionMode.SessionStart;
+
     /// <summary>图表文字整体缩放（1.0 = 既有页面的 10px 轴标签）。海报放大版面时成倍放大。</summary>
     public double ChartFontScale
     {
@@ -907,7 +911,9 @@ public partial class TrendChart : UserControl
         futureMarkers.MarkerSize = 3f;
 
         _hoverCoords = xs.Select((x, i) => new Coordinates(x, ys[i])).ToArray();
-        _hoverLabels = hours.Select((h, i) => HourlyTokenTooltipText(h, i >= realCount)).ToArray();
+        _hoverLabels = hours
+            .Select((h, i) => HourlyTokenTooltipText(h, i >= realCount, AttributionMode))
+            .ToArray();
 
         plot.Axes.SetLimitsX(-0.5, 23.5);
         StyleTokenAxisFormatter(plot.Axes.Left, compact: true);
@@ -971,7 +977,9 @@ public partial class TrendChart : UserControl
         faintMarkers.MarkerSize = 3f;
 
         _hoverCoords = xs.Select((x, i) => new Coordinates(x, ys[i])).ToArray();
-        _hoverLabels = hours.Select((h, i) => HourlyCostTooltipText(h, i >= realCount)).ToArray();
+        _hoverLabels = hours
+            .Select((h, i) => HourlyCostTooltipText(h, i >= realCount, AttributionMode))
+            .ToArray();
 
         plot.Axes.SetLimitsX(-0.5, 23.5);
         StyleTokenAxisFormatter(plot.Axes.Left, dollar: true);
@@ -1286,12 +1294,15 @@ public partial class TrendChart : UserControl
     }
 
     /// <summary>
-    /// 小时形态 tooltip（D-027）：普通小时「HH:00 / 紧凑 token / N 个会话」；尚未到达的小时只写
-    /// 「尚未到达」（不冒充 0）；两者都带口径标注「按会话开始时间归集」——小时分布把整个会话的
-    /// 用量记到 <c>first_seen_at</c> 所在小时，与按 <c>fact.Day</c> 归日的 KPI/日序列口径不同，
-    /// 这个差异必须在图上可见（卡内定案路线 A）。
+    /// 小时形态 tooltip（D-027）：普通小时「HH:00 / 紧凑 token」，口径标注按
+    /// <see cref="HourlyAttributionMode"/> 选文案——会话开始归因时带「N 个会话」（I-029）；
+    /// 按用量发生时间归因时数据来自 facts 行的小时槽，没有会话归属，不列这条。
+    /// 尚未到达的小时只写「尚未到达」（不冒充 0）。
     /// </summary>
-    public static string HourlyTokenTooltipText(HourlyUsageBucket bucket, bool notYet)
+    public static string HourlyTokenTooltipText(
+        HourlyUsageBucket bucket,
+        bool notYet,
+        HourlyAttributionMode attribution = HourlyAttributionMode.SessionStart)
     {
         var t = Translations.Instance;
         var head = $"{bucket.Hour:00}:00";
@@ -1300,19 +1311,30 @@ public partial class TrendChart : UserControl
             return $"{head}\n{t.ChartTipHourNotYet}";
         }
 
-        return string.Join('\n',
+        var lines = new List<string>
+        {
             head,
             $"{FormatCompactTokens(bucket.TotalTokens)} {t.ChartTipTokenUnit}",
-            string.Format(t.ChartTipSessionsFormat, bucket.SessionCount.ToString("N0", CultureInfo.InvariantCulture)),
-            t.AttributionSessionStart);
+        };
+        if (attribution == HourlyAttributionMode.SessionStart)
+        {
+            lines.Add(string.Format(t.ChartTipSessionsFormat, bucket.SessionCount.ToString("N0", CultureInfo.InvariantCulture)));
+        }
+
+        lines.Add(attribution == HourlyAttributionMode.RecordTimestamp
+            ? t.AttributionRecordTimestamp
+            : t.AttributionSessionStart);
+        return string.Join('\n', lines);
     }
 
     /// <summary>
     /// 小时成本 tooltip（D-027）：四态与 <see cref="CostTooltipText"/> 一致（已知 / 已知下限 /
-    /// 未知 / 无成本数据，未知成本绝不折 0），另加「按会话开始时间归集」口径标注；
-    /// 尚未到达的小时只写「尚未到达」。
+    /// 未知 / 无成本数据，未知成本绝不折 0），另加归因口径标注；尚未到达的小时只写「尚未到达」。
     /// </summary>
-    public static string HourlyCostTooltipText(HourlyUsageBucket bucket, bool notYet)
+    public static string HourlyCostTooltipText(
+        HourlyUsageBucket bucket,
+        bool notYet,
+        HourlyAttributionMode attribution = HourlyAttributionMode.SessionStart)
     {
         var t = Translations.Instance;
         var head = $"{bucket.Hour:00}:00";
@@ -1324,7 +1346,10 @@ public partial class TrendChart : UserControl
         var costLine = bucket.Cost.KnownCostUsd is { } known
             ? FormatCostUsd(known, bucket.Cost.HasUnknownCost)!
             : bucket.Cost.HasUnknownCost ? t.ChartTipCostUnknown : t.ChartTipNoCostData;
-        return string.Join('\n', head, costLine, t.AttributionSessionStart);
+        return string.Join('\n', head, costLine,
+            attribution == HourlyAttributionMode.RecordTimestamp
+                ? t.AttributionRecordTimestamp
+                : t.AttributionSessionStart);
     }
 
     /// <summary>

@@ -249,7 +249,9 @@ public partial class OverviewViewModel : ViewModelBase, IDisposable, IDataRefres
     [NotifyPropertyChangedFor(nameof(CostTrendMode))]
     private bool _isSingleDayWindow;
 
-    /// <summary>小时分布（I-029；仅单日窗口有值，趋势图小时形态直接消费）。</summary>
+    /// <summary>小时分布（D-027；仅单日窗口有值，趋势图小时形态直接消费）。数据按用量发生时间
+    /// 归桶（<see cref="IUsageQueryService.GetHourlyUsageDistributionAsync"/>），旧数据 / 未升级设备
+    /// 自动退回会话开始归因，实际口径见 <see cref="HourlyDistributionResult.Attribution"/>。</summary>
     [ObservableProperty]
     private HourlyDistributionResult? _hourlyDistribution;
 
@@ -257,9 +259,15 @@ public partial class OverviewViewModel : ViewModelBase, IDisposable, IDataRefres
     [ObservableProperty]
     private int? _hourlyCutoffHour;
 
+    /// <summary>小时形态当前是否按「用量发生时间」归因（true → 标注用 AttributionRecordTimestamp；
+    /// false → 退回会话开始归因，用 AttributionSessionStart）。</summary>
+    [ObservableProperty]
+    private bool _isRecordTimestampAttribution;
+
     /// <summary>
-    /// 小时分布 unknown 占比标注（粗粒度时间戳的会话未入桶）。与时间分析页同一实现
-    /// （<see cref="HourlyAttribution.BuildUnknownNote"/>）——口径同级不是“差不多”；null 时视图隐藏。
+    /// 小时分布未归集标注：按用量发生时间归因时是「无法归小时的 token 残差」；退回会话开始
+    /// 归因时沿用时间分析页的 unknown 会话文案（<see cref="HourlyAttribution.BuildUnknownNote"/>）。
+    /// null 时视图隐藏。
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasHourlyUnknownNote))]
@@ -549,7 +557,7 @@ public partial class OverviewViewModel : ViewModelBase, IDisposable, IDataRefres
         {
             var singleDay = IsSingleDayFilter(filter);
             var snapshotTask = _query.GetOverviewSnapshotAsync(filter);
-            var hourlyTask = singleDay ? _query.GetHourlyDistributionAsync(filter) : null;
+            var hourlyTask = singleDay ? _query.GetHourlyUsageDistributionAsync(filter) : null;
             var deviceInfoTask = _filters.IsSyncEnabled
                 ? LoadDeviceInfosAsync(CancellationToken.None)
                 : null;
@@ -591,10 +599,14 @@ public partial class OverviewViewModel : ViewModelBase, IDisposable, IDataRefres
 
                 HourlyDistribution = hourly;
                 HourlyCutoffHour = ResolveHourlyCutoffHour(filter.ToDay, DateTimeOffset.Now);
-                HourlyUnknownNoteText = HourlyAttribution.BuildUnknownNote(
-                    hourly.UnknownSessionCount,
-                    HourlyAttribution.SumKnownSessions(hourly.Hours),
-                    hourly.UnknownTotalTokens);
+                var byRecordTimestamp = hourly.Attribution == HourlyAttributionMode.RecordTimestamp;
+                IsRecordTimestampAttribution = byRecordTimestamp;
+                HourlyUnknownNoteText = byRecordTimestamp
+                    ? HourlyAttribution.BuildUnattributedNote(hourly.UnknownTotalTokens)
+                    : HourlyAttribution.BuildUnknownNote(
+                        hourly.UnknownSessionCount,
+                        HourlyAttribution.SumKnownSessions(hourly.Hours),
+                        hourly.UnknownTotalTokens);
                 IsSingleDayWindow = true;
             }
             else
@@ -602,6 +614,7 @@ public partial class OverviewViewModel : ViewModelBase, IDisposable, IDataRefres
                 IsSingleDayWindow = false;
                 HourlyDistribution = null;
                 HourlyCutoffHour = null;
+                IsRecordTimestampAttribution = false;
                 HourlyUnknownNoteText = null;
             }
         }

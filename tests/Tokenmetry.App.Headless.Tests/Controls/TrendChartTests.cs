@@ -307,6 +307,29 @@ public class TrendChartTests
         Assert.DoesNotContain(t.AttributionSessionStart, future);
     }
 
+    [Fact]
+    public void Hourly_tooltips_use_record_timestamp_attribution_without_session_count()
+    {
+        var t = Translations.Instance;
+        var bucket = new HourlyUsageBucket
+        {
+            Hour = 9,
+            TotalTokens = 42_000,
+            SessionCount = 0,
+            Cost = new AggregatedCost(1.25m, false),
+        };
+
+        var tokens = TrendChart.HourlyTokenTooltipText(bucket, notYet: false, HourlyAttributionMode.RecordTimestamp);
+        Assert.Contains(t.AttributionRecordTimestamp, tokens);
+        Assert.DoesNotContain(t.AttributionSessionStart, tokens);
+        // 按用量发生时间归因没有会话归属，不显示会话数
+        Assert.DoesNotContain(string.Format(t.ChartTipSessionsFormat, "0"), tokens);
+
+        var cost = TrendChart.HourlyCostTooltipText(bucket, notYet: false, HourlyAttributionMode.RecordTimestamp);
+        Assert.Contains(t.AttributionRecordTimestamp, cost);
+        Assert.DoesNotContain(t.AttributionSessionStart, cost);
+    }
+
     // ── 浮窗锚点（motion design）：右偏 14px / 垂直居中 / 右半翻转 / 数据区夹回 ──
 
     [AvaloniaFact]

@@ -83,6 +83,21 @@ public interface IUsageQueryService
     Task<HourlyDistributionResult> GetHourlyDistributionAsync(UsageQueryFilter filter, CancellationToken ct = default);
 
     /// <summary>
+    /// <b>按用量事件发生时间</b>归桶的小时分布（单日趋势图用）：数据源是 facts 行内的
+    /// <see cref="UsageFact.Hourly"/>（采集层按记录时间戳的本地小时聚合），因此同一窗口里
+    /// 曲线加总 + <see cref="HourlyDistributionResult.UnknownTotalTokens"/> = KPI 总量——
+    /// 跨天会话当天产生的用量不再丢失。没有可归小时用量的行（CLI 日合计、日粒度来源、
+    /// 旧数据 / 未升级设备）全部落在 unknown 残差里并可见，绝不伪造。
+    /// 窗口内完全没有小时数据时退回会话开始归因（<see cref="GetHourlyDistributionAsync"/>，
+    /// <see cref="HourlyDistributionResult.Attribution"/> = SessionStart），保证旧数据仍有曲线。
+    /// 缺省实现直接退回会话开始归因（测试桩兜底）。
+    /// </summary>
+    Task<HourlyDistributionResult> GetHourlyUsageDistributionAsync(UsageQueryFilter filter, CancellationToken ct = default)
+    {
+        return GetHourlyDistributionAsync(filter, ct);
+    }
+
+    /// <summary>
     /// 宿主候选清单（顶部栏宿主过滤下拉）：本地 facts / 会话中出现过的 host 去重，按用量权重降序、
     /// 同权重按键序数。空串（未识别 / 直接用 CLI）也是合法项。缺省实现返回空清单（测试桩兜底）。
     /// </summary>

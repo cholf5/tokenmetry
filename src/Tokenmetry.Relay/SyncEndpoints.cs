@@ -302,12 +302,12 @@ internal static class SyncEndpoints
                 account_id, device_id, day, grain, agent, model, provider, project, project_display_name, host,
                 input_tokens, output_tokens, cache_creation_tokens,
                 cache_creation_ephemeral_5m_tokens, cache_creation_ephemeral_1h_tokens,
-                cache_read_tokens, total_tokens, cost_usd, updated_at, seq)
+                cache_read_tokens, total_tokens, cost_usd, hourly_json, updated_at, seq)
             VALUES (
                 $accountId, $deviceId, $day, $grain, $agent, $model, $provider, $project, $projectDisplayName, $host,
                 $inputTokens, $outputTokens, $cacheCreationTokens,
                 $cacheCreationEphemeral5mTokens, $cacheCreationEphemeral1hTokens,
-                $cacheReadTokens, $totalTokens, $costUsd, $updatedAt, $seq)
+                $cacheReadTokens, $totalTokens, $costUsd, $hourlyJson, $updatedAt, $seq)
             ON CONFLICT(account_id, device_id, day, grain, agent, model, provider, project, host) DO UPDATE SET
                 project_display_name = excluded.project_display_name,
                 input_tokens = excluded.input_tokens,
@@ -318,6 +318,7 @@ internal static class SyncEndpoints
                 cache_read_tokens = excluded.cache_read_tokens,
                 total_tokens = excluded.total_tokens,
                 cost_usd = excluded.cost_usd,
+                hourly_json = excluded.hourly_json,
                 updated_at = excluded.updated_at,
                 seq = excluded.seq
             WHERE excluded.updated_at > usage_rows.updated_at
@@ -390,6 +391,7 @@ internal static class SyncEndpoints
         cmd.Parameters.AddWithValue("$cacheReadTokens", fact.CacheReadTokens);
         cmd.Parameters.AddWithValue("$totalTokens", fact.TotalTokens);
         cmd.Parameters.AddWithValue("$costUsd", fact.CostUsd.HasValue ? fact.CostUsd.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
+        cmd.Parameters.AddWithValue("$hourlyJson", (object?)HourlyUsageJson.Serialize(fact.Hourly) ?? DBNull.Value);
         cmd.Parameters.AddWithValue("$updatedAt", fact.UpdatedAt?.ToString("O") ?? throw new ArgumentException("Sync payload row must carry UpdatedAt."));
         cmd.Parameters.AddWithValue("$seq", seq);
     }
@@ -451,7 +453,7 @@ internal static class SyncEndpoints
             SELECT seq, device_id, day, grain, agent, model, provider, project, project_display_name, host,
                 input_tokens, output_tokens, cache_creation_tokens,
                 cache_creation_ephemeral_5m_tokens, cache_creation_ephemeral_1h_tokens,
-                cache_read_tokens, total_tokens, cost_usd, updated_at
+                cache_read_tokens, total_tokens, cost_usd, updated_at, hourly_json
             FROM usage_rows
             WHERE account_id = $accountId AND seq > $since AND seq <= $upperBound AND device_id <> $caller
             ORDER BY seq
@@ -488,6 +490,8 @@ internal static class SyncEndpoints
             };
             ordinal++;
             fact.UpdatedAt = DateTimeOffset.Parse(reader.GetString(ordinal), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind);
+            ordinal++;
+            fact.Hourly = reader.IsDBNull(ordinal) ? null : HourlyUsageJson.Deserialize(reader.GetString(ordinal));
             rows.Add((reader.GetInt64(0), fact));
         }
 

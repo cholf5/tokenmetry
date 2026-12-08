@@ -578,6 +578,8 @@ public sealed partial class Translations
         [nameof(ChartTipSessionsFormat)] = "{0} Sitzungen",
         [nameof(ChartTipHourNotYet)] = "noch nicht erreicht",
         [nameof(AttributionSessionStart)] = "nach Sitzungsbeginn gruppiert",
+        [nameof(AttributionRecordTimestamp)] = "nach Nutzungszeitpunkt gruppiert",
+        [nameof(TrendUnattributedNoteFormat)] = "{0} Tokens ohne zeitstempelgenaue Minutenangabe sind nicht in der Stundenverteilung enthalten",
 
         // ── Anomalieerkennung ──
         [nameof(AnomalyCostSpikeFormat)] = "Die heutigen Kosten sind {1:0.0}× des {0}-Tage-Durchschnitts",

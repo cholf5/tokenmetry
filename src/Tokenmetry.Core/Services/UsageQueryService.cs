@@ -235,6 +235,10 @@ public class UsageQueryService : IUsageQueryService
         Task.Run(() => GetHourlyDistributionCoreAsync(filter, ct));
 
     /// <inheritdoc />
+    public Task<HourlyDistributionResult> GetHourlyUsageDistributionAsync(UsageQueryFilter filter, CancellationToken ct = default) =>
+        Task.Run(() => GetHourlyUsageDistributionCoreAsync(filter, ct));
+
+    /// <inheritdoc />
     public Task<WeeklyRhythmResult> GetWeeklyRhythmAsync(UsageQueryFilter filter, CancellationToken ct = default) =>
         Task.Run(() => GetWeeklyRhythmCoreAsync(filter, ct));
 
@@ -330,6 +334,101 @@ public class UsageQueryService : IUsageQueryService
             UnknownSessionCount = unknownSessionCount,
             UnknownTotalTokens = unknownTotalTokens,
             TimeZoneId = _timeZone.Id,
+        };
+    }
+
+    /// <summary>
+    /// 按用量事件发生时间归桶的小时分布（单日趋势图）：聚合 facts 行自带的
+    /// <see cref="UsageFact.Hourly"/>。每 (device, day) 先按既有粒度兜底取行集（与 KPI 同口径），
+    /// 残差 = 行集总量 − 小时槽加总，保证「曲线 + unknown = KPI」。
+    /// 窗口内完全没有小时槽（旧库 / 未升级设备 / CLI 日合计）时退回会话开始归因，
+    /// 不让升级过渡期出现一张全零死图。
+    /// </summary>
+    private async Task<HourlyDistributionResult> GetHourlyUsageDistributionCoreAsync(UsageQueryFilter filter, CancellationToken ct)
+    {
+        ValidateRange(filter);
+        var byDay = DailyFactsByDay(await GetScopedUsageFactsAsync(filter, ct));
+
+        var inputTokens = new long[24];
+        var outputTokens = new long[24];
+        var cacheReadTokens = new long[24];
+        var totalTokens = new long[24];
+        var knownCosts = new decimal?[24];
+        var unknownCosts = new bool[24];
+        long dayTotalTokens = 0;
+        var hasHourly = false;
+
+        foreach (var rows in byDay.Values)
+        {
+            foreach (var row in rows)
+            {
+                dayTotalTokens += row.TotalTokens;
+                if (row.Hourly is not { Count: > 0 } hourly)
+                {
+                    continue;
+                }
+
+                hasHourly = true;
+                foreach (var slot in hourly)
+                {
+                    if (slot.Hour is < 0 or > 23)
+                    {
+                        continue; // 防御越界（写入侧只产出 0..23；越界不猜、不进桶）
+                    }
+
+                    inputTokens[slot.Hour] += slot.InputTokens;
+                    outputTokens[slot.Hour] += slot.OutputTokens;
+                    cacheReadTokens[slot.Hour] += slot.CacheReadTokens;
+                    totalTokens[slot.Hour] += slot.TotalTokens;
+                    if (slot.KnownCostUsd is { } cost)
+                    {
+                        knownCosts[slot.Hour] = (knownCosts[slot.Hour] ?? 0m) + cost;
+                    }
+
+                    unknownCosts[slot.Hour] |= slot.HasUnknownCost;
+                }
+            }
+        }
+
+        if (!hasHourly && dayTotalTokens > 0)
+        {
+            // 过渡兜底：库里还没有任何可归小时的用量（升级后尚未重扫 / 远端设备尚未升级）。
+            // 用会话开始归因保住曲线的信息量，并由 Attribution 让页面标注真实口径。
+            var legacy = await GetHourlyDistributionCoreAsync(filter, ct);
+            return new HourlyDistributionResult
+            {
+                Hours = legacy.Hours,
+                UnknownSessionCount = legacy.UnknownSessionCount,
+                UnknownTotalTokens = legacy.UnknownTotalTokens,
+                TimeZoneId = legacy.TimeZoneId,
+                Attribution = HourlyAttributionMode.SessionStart,
+            };
+        }
+
+        var buckets = new List<HourlyUsageBucket>(24);
+        long hourlyTotalTokens = 0;
+        for (var hour = 0; hour < 24; hour++)
+        {
+            hourlyTotalTokens += totalTokens[hour];
+            buckets.Add(new HourlyUsageBucket
+            {
+                Hour = hour,
+                SessionCount = 0,
+                InputTokens = inputTokens[hour],
+                OutputTokens = outputTokens[hour],
+                CacheReadTokens = cacheReadTokens[hour],
+                TotalTokens = totalTokens[hour],
+                Cost = new AggregatedCost(knownCosts[hour], unknownCosts[hour]),
+            });
+        }
+
+        return new HourlyDistributionResult
+        {
+            Hours = buckets,
+            UnknownSessionCount = 0,
+            UnknownTotalTokens = Math.Max(0, dayTotalTokens - hourlyTotalTokens),
+            TimeZoneId = _timeZone.Id,
+            Attribution = HourlyAttributionMode.RecordTimestamp,
         };
     }
 
@@ -1109,32 +1208,15 @@ public class UsageQueryService : IUsageQueryService
 
     // ---- 时间口径 ----
 
-    /// <summary>一天的毫秒数（UTC 午夜锚定判定用）。</summary>
-    private const long MillisecondsPerDay = 86_400_000;
-
     private string LocalDay(DateTimeOffset timestamp) =>
         TimeZoneInfo.ConvertTime(timestamp, _timeZone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// 分钟级时间精度判定（I-029 小时分布，规则与已知边界见 <see cref="HourlyDistributionResult"/>）。
-    /// 两条"日锚定"形态都判为"无分钟级精度"，宁排除不伪造：
-    /// ① UTC 午夜锚定（<c>ToUnixTimeMilliseconds()</c> 恰为一天毫秒数的整数倍，含纪元 0）——日期级
-    ///    来源（Goose 解析 "{date}T00:00:00Z"）与各 loader 的纪元兜底（Kimi / OpenClaw / Grok 返回
-    ///    <c>StrictRfc3339Timestamp.Epoch</c>，Gemini / Amp / Droid 的严格 RFC3339 失败回退）都锚定
-    ///    UTC 午夜。该判定与查询时区无关：非 UTC 机器上只查本地 TimeOfDay 会把 UTC 午夜锚定误判成
-    ///    "有精度"并伪造进本地小时桶（审查 P1，UTC+8 实测复现）。
-    /// ② 查询时区下 00:00:00.000（本地日锚定）——本地午夜锚定的来源同样无法证明携带分钟级精度。
-    /// 代价：真实发生在 UTC / 本地午夜的会话被保守排除并计入 unknown（可见而非丢失）。
+    /// 规则实现与采集侧共用 <see cref="UsageTimestampPrecision"/>，不在这里另写一份。
     /// </summary>
-    internal static bool HasMinuteLevelTimestamp(DateTimeOffset timestamp, TimeZoneInfo timeZone)
-    {
-        if (timestamp.ToUnixTimeMilliseconds() % MillisecondsPerDay == 0)
-        {
-            return false;
-        }
-
-        return TimeZoneInfo.ConvertTime(timestamp, timeZone).TimeOfDay != TimeSpan.Zero;
-    }
+    internal static bool HasMinuteLevelTimestamp(DateTimeOffset timestamp, TimeZoneInfo timeZone) =>
+        UsageTimestampPrecision.IsMinuteLevel(timestamp, timeZone);
 
     private static void ValidateRange(UsageQueryFilter filter)
     {
