@@ -22,7 +22,7 @@
 
     <!-- 中继版本 = 发版 tag（I-056）：/health 与 pull 响应上报，客户端据此判断整份快照能力。
          scripts/release.sh 与客户端 csproj 同步提升，CI 校验两者一致。 -->
-    <Version>0.7.2</Version>
+    <Version>0.7.3</Version>
   </PropertyGroup>
 
   <ItemGroup>
