@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -31,8 +32,17 @@ public class TopBarFilterChipsTests
             AppServices.Get<PricingEngine>());
 
     [AvaloniaFact]
-    public void Active_filters_render_removable_chips_and_reset_all_clears_every_dimension()
+    public async Task Active_filters_render_removable_chips_and_reset_all_clears_every_dimension()
     {
+        // 外壳 VM 构造时会 fire-and-forget 拉取真实筛选选项；若它在本用例写入合成选项之后
+        // 才完成，UpdateXOptions 会按真实清单把选中值回落成「全部」（CI 上偶发 5→4）。
+        // 先把共享目录加载完并缓存，构造 VM 时的加载便同步命中缓存，不再跨用例抢状态。
+        var catalog = AppServices.Get<AgentCatalogService>();
+        await catalog.GetAgentOptionsAsync();
+        await catalog.GetModelOptionsAsync();
+        await catalog.GetProjectOptionsAsync();
+        await catalog.GetHostOptionsAsync();
+
         var filters = new FilterStateService();
         var vm = CreateShell(filters);
         var window = new MainWindow { DataContext = vm };
