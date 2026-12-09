@@ -60,6 +60,8 @@ public sealed class CliApplication
                 "models" => await QueryCommands.RunModelsAsync(parsed, _environment, _stdout, _stderr, ct),
                 "projects" => await QueryCommands.RunProjectsAsync(parsed, _environment, _stdout, _stderr, ct),
                 "devices" => await QueryCommands.RunDevicesAsync(parsed, _environment, _stdout, _stderr, ct),
+                "sessions" => await QueryCommands.RunSessionsAsync(parsed, _environment, _stdout, _stderr, ct),
+                "hourly" => await QueryCommands.RunHourlyAsync(parsed, _environment, _stdout, _stderr, ct),
                 _ => Unknown(parsed.Command),
             };
         }

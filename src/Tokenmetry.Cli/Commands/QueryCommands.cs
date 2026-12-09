@@ -212,6 +212,126 @@ public static class QueryCommands
         return 0;
     }
 
+    public static async Task<int> RunSessionsAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        args.EnsureOnly([.. FilterOptions, "search", "limit"]);
+        var session = await OpenAsync(args, env, stdout, ct);
+        if (session is null)
+        {
+            return 0;
+        }
+
+        var limit = args.GetInt("limit", 20);
+        if (limit <= 0)
+        {
+            throw new CliUsageException("--limit must be an integer >= 1.");
+        }
+
+        var deviceId = await DeviceResolver.ResolveAsync(args.Get("device"), session.Settings, session.Store, ct);
+        var filter = RangeOptions.BuildFilter(args, Today(env), deviceId);
+        var result = await session.Query.GetSessionsAsync(
+            new SessionListQuery
+            {
+                Filter = filter,
+                SearchTerm = string.IsNullOrWhiteSpace(args.Get("search")) ? null : args.Get("search"),
+                PageSize = limit,
+            },
+            ct);
+
+        var rows = result.Rows
+            .Select(row => new SessionRowDto(
+                row.SessionId,
+                row.Agent,
+                row.Host,
+                row.DominantModel,
+                string.IsNullOrWhiteSpace(row.ProjectDisplayName) ? row.Project : row.ProjectDisplayName,
+                row.FirstSeenAt,
+                row.LastSeenAt,
+                row.TotalTokens,
+                row.CostUsd,
+                row.CostUsd is null))
+            .ToList();
+        var report = new SessionReportDto(rows, result.TotalCount);
+
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Default.SessionReportDto));
+            return 0;
+        }
+
+        if (rows.Count == 0)
+        {
+            stdout.WriteLine("No sessions.");
+            return 0;
+        }
+
+        var table = new TableWriter(stdout);
+        table.Add("STARTED", "AGENT", "MODEL", "PROJECT", "TOKENS", "COST", "SESSION");
+        foreach (var row in rows)
+        {
+            table.Add(
+                row.FirstSeenAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                row.Agent,
+                row.Model,
+                row.Project,
+                OutputFormat.Tokens(row.TotalTokens),
+                OutputFormat.Cost(row.CostUsd, row.CostUnknown),
+                row.SessionId.Length > 8 ? row.SessionId[..8] : row.SessionId);
+        }
+
+        table.Flush();
+        if (result.TotalCount > rows.Count)
+        {
+            stdout.WriteLine($"{rows.Count} of {result.TotalCount} sessions (use --limit to show more).");
+        }
+
+        return 0;
+    }
+
+    public static async Task<int> RunHourlyAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        args.EnsureOnly(FilterOptions);
+        var session = await OpenAsync(args, env, stdout, ct);
+        if (session is null)
+        {
+            return 0;
+        }
+
+        var deviceId = await DeviceResolver.ResolveAsync(args.Get("device"), session.Settings, session.Store, ct);
+        var filter = RangeOptions.BuildFilter(args, Today(env), deviceId);
+        var result = await session.Query.GetHourlyUsageDistributionAsync(filter, ct);
+
+        var hours = result.Hours
+            .Select(hour => new HourBucketDto(
+                hour.Hour, hour.TotalTokens, hour.Cost.KnownCostUsd, hour.Cost.HasUnknownCost))
+            .ToList();
+        var report = new HourlyReportDto(
+            hours, result.UnknownTotalTokens, result.Attribution.ToString(), result.TimeZoneId);
+
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Default.HourlyReportDto));
+            return 0;
+        }
+
+        var table = new TableWriter(stdout);
+        table.Add("HOUR", "TOKENS", "COST");
+        foreach (var hour in hours)
+        {
+            table.Add(
+                hour.Hour.ToString("00", CultureInfo.InvariantCulture),
+                OutputFormat.Tokens(hour.TotalTokens),
+                OutputFormat.Cost(hour.CostUsd, hour.CostUnknown));
+        }
+
+        table.Add("unknown", OutputFormat.Tokens(report.UnknownTotalTokens), "-");
+        table.Flush();
+        stdout.WriteLine($"attribution: {report.Attribution} (timezone {report.TimeZoneId})");
+        return 0;
+    }
+
     internal static async Task<QuerySession?> OpenAsync(
         CliArguments args, CliEnvironment env, TextWriter stdout, CancellationToken ct)
     {
