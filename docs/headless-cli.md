@@ -1,0 +1,105 @@
+# tkm：无头采集与上报（Linux 服务器）
+
+`tkm` 是 Tokenmetry 的无图形界面版本：在 Linux 服务器上常驻采集本机 Claude Code / Codex 等
+Agent 的用量，写入与桌面端同 schema 的 SQLite；配置了中继后增量上报，桌面端的总览与设备筛选
+就能看到这台机器。也可以只在本机查询，不配置中继。
+
+同一台机器**只运行一个采集者**：跑 `tkm daemon` 的机器不要再同时跑桌面端（同库同设备会抢
+同步游标）。
+
+## 安装
+
+从 Release 下载 `tkm-linux-x64.tar.gz`（或 `linux-arm64`），解包后把 `tkm` 放进 PATH：
+
+```bash
+tar -xzf tkm-linux-x64.tar.gz
+sudo install -m 0755 tkm /usr/local/bin/tkm
+tkm --version
+```
+
+不需要预装 .NET 运行时（自包含单文件）。若你想在源码目录直接跑：
+
+```bash
+dotnet run --project src/Tokenmetry.Cli -- --help
+```
+
+## 配置中继
+
+中继 token 是**账号级凭据**。任选一台已登录同步的桌面端：设置页 → 跨设备同步 → 显示 token，
+复制到服务器执行：
+
+```bash
+tkm setup --endpoint https://your-relay.example.com --token <token> --name dev-box
+```
+
+- `--name` 是设备在桌面端设备筛选里显示的名字，之后可用
+  `tkm config set device.name <name>` 修改。
+- `--interval <分钟>` 可同时修改采集/同步间隔（默认 5 分钟）。
+- 自建中继用 `http://host:port` 即可；注意明文 token 过线，优先 https 或内网。
+
+`tkm setup` 会复位同步游标（换中继/换账号必须整份快照重推），并尝试让已经运行的 daemon
+立即重载。
+
+## 常驻服务
+
+```bash
+tkm install              # 写 systemd user unit 并 enable --now
+tkm install --linger     # 没有登录会话的服务器：同时 loginctl enable-linger
+tkm status               # daemon pid、最近采集/同步、中继版本
+tkm uninstall            # 停服务并删 unit，保留数据目录
+```
+
+- 必须作为**你自己的用户**运行；root 读不到用户 home 下的 Agent 日志。
+- 日志：`journalctl --user -u tokenmetry -f`；采集明细仍写
+  `~/.local/share/Tokenmetry/logs/app.log`。
+- `tkm install --dry-run` 只打印 unit，不碰系统。
+
+## 查询
+
+查询直接读本地 SQLite，**不需要 daemon 在跑**：
+
+```bash
+tkm today                         # 今天 KPI + 分 Agent
+tkm summary --days 7              # 近 7 天 KPI
+tkm daily --days 30               # 每日明细（ccusage 风格）
+tkm agents --days 30
+tkm models --days 30
+tkm projects --from 2026-12-01 --to 2026-12-09
+tkm devices                       # 本机 + 已拉取的远端设备
+tkm sessions --search refactor --limit 20
+tkm hourly --today
+```
+
+所有查询支持 `--json`（稳定契约，字段 camelCase），以及
+`--agent/--model/--project/--host/--device` 过滤。范围四选一：
+`--today`、`--days N`（默认 7）、`--from YYYY-MM-DD --to YYYY-MM-DD`、`--all`。
+
+设备口径与桌面端一致：同步开启时默认看全部设备（合并视图），同步关闭时强制只看本机。
+
+## 手动触发与排障
+
+```bash
+tkm scan                  # 立即采集一轮（daemon 在跑就让 daemon 跑）
+tkm sync                  # 立即同步一轮
+tkm sync --reset-cursor   # 换过中继/账号但手工改的配置：复位游标后重推
+tkm doctor                # 路径/库/设备/同步配置/中继 /health 自检
+tkm config show           # token 打码显示
+tkm config path           # settings.json 位置
+```
+
+退出码：`0` 成功，`1` 运行错误（网络、daemon 异常、未配置同步），`2` 用法错误。
+
+常见问题：
+
+- **`daemon: not running`**：`tkm install` 或 `tkm daemon --foreground`；`systemctl --user status tokenmetry`。
+- **`daemon is running but the control socket is unavailable`**：进程还在但 socket 被删/不可达，
+  先 `systemctl --user restart tokenmetry`。
+- **401**：token 失效或被撤销；重新 `tkm setup`。采集不受影响。
+- **中继版本过旧**：`tkm status` 显示 snapshot rejected；升级中继后自动恢复整份快照。
+- **库被锁**：确认没有第二个 daemon / 桌面端在写同一数据目录；WAL + 30 秒等待通常足够。
+- **手工改 settings.json 换了账号**：执行 `tkm sync --reset-cursor`。
+
+## 隐私
+
+只上传 `usage_facts` / `session_facts` 聚合行；不读、不存、不上传 prompt / 代码 / 会话内容。
+未配置中继时没有任何同步出站请求（models.dev 定价刷新与桌面端采集管道一致，仍会发生）。

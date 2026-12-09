@@ -159,6 +159,9 @@ cd tokenmetry
 dotnet run --project src/Tokenmetry.App
 ```
 
+**Headless Linux servers** — `tkm` collects and reports usage without a GUI; see
+[headless CLI](docs/headless-cli.md).
+
 ## Check the numbers
 
 The homegrown pipeline (direct JSONL/SQLite reads → unified usage records → own pricing engine →

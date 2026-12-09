@@ -62,6 +62,7 @@ env:
   DOTNET_VERSION: "11.0.x"
   APP_PROJECT: src/Tokenmetry.App/Tokenmetry.App.csproj
   RELAY_PROJECT: src/Tokenmetry.Relay/Tokenmetry.Relay.csproj
+  CLI_PROJECT: src/Tokenmetry.Cli/Tokenmetry.Cli.csproj
 
 jobs:
   test:
@@ -92,6 +93,11 @@ jobs:
           [ -n "$RELAY_VERSION" ] || { echo "cannot read <Version> from $RELAY_PROJECT" >&2; exit 1; }
           [ "$RELAY_VERSION" = "$VERSION" ] || {
             echo "relay <Version>$RELAY_VERSION must equal app <Version>$VERSION" >&2; exit 1; }
+          # tkm 与桌面端同版本：CLI --version 与发布文档都按这一份走。
+          CLI_VERSION=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$CLI_PROJECT" | head -1 | tr -d '[:space:]')
+          [ -n "$CLI_VERSION" ] || { echo "cannot read <Version> from $CLI_PROJECT" >&2; exit 1; }
+          [ "$CLI_VERSION" = "$VERSION" ] || {
+            echo "cli <Version>$CLI_VERSION must equal app <Version>$VERSION" >&2; exit 1; }
           case "$GITHUB_REF" in
             refs/tags/v*)
               TAG=${GITHUB_REF_NAME#v}

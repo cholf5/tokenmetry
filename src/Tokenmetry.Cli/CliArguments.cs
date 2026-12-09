@@ -100,7 +100,13 @@ public sealed class CliArguments
 
         if (string.IsNullOrEmpty(command))
         {
-            throw new CliUsageException("Missing command. Run 'tkm help'.");
+            // --help / --version 可以单独出现；其余情况缺少命令就是用法错误。
+            if (!options.ContainsKey("help") && !options.ContainsKey("version"))
+            {
+                throw new CliUsageException("Missing command. Run 'tkm help'.");
+            }
+
+            command = string.Empty;
         }
 
         return new CliArguments(command, positionals, options);

@@ -36,4 +36,13 @@ public sealed class CliArgumentsTests
         Assert.Equal(0, await app.RunAsync(["help"], CancellationToken.None));
         Assert.Contains("Usage", stdout.ToString(), StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task VersionFlagWithoutCommand_PrintsVersion()
+    {
+        var (app, _, stdout, _) = TestApp.Create();
+
+        Assert.Equal(0, await app.RunAsync(["--version"], CancellationToken.None));
+        Assert.StartsWith("tkm ", stdout.ToString());
+    }
 }

@@ -13,6 +13,7 @@ dotnet test tests/Tokenmetry.Reconciliation.Tests
 dotnet test tests/Tokenmetry.App.Tests
 dotnet test tests/Tokenmetry.App.Headless.Tests   # Avalonia Headless UI 测试
 dotnet run --project src/Tokenmetry.App
+dotnet run --project src/Tokenmetry.Cli -- --help   # 无头 CLI（Linux 常驻采集 + 上报，见 docs/headless-cli.md）
 dotnet run --project tools/Tokenmetry.SmokeScan -- 3   # 采集管道真机冒烟：逐源耗时/计数回显，零副作用（facts 落临时库，不碰用户数据）
 scripts/setup-git-hooks.sh             # 首次 clone / 换机器后运行一次，启用 .githooks（提交信息长度检查）
 ```

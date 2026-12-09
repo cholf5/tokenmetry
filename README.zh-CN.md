@@ -144,6 +144,8 @@ cd tokenmetry
 dotnet run --project src/Tokenmetry.App
 ```
 
+**无图形界面的 Linux 服务器**——用 `tkm` 常驻采集并上报，见[无头 CLI](docs/headless-cli.md)。
+
 ## 数字可对账
 
 自研链路（JSONL / SQLite 直读 → 统一 usage 记录 → 自有定价引擎 → UTC 自然日聚合）与
