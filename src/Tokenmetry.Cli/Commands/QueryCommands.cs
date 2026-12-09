@@ -1,0 +1,247 @@
+namespace Tokenmetry.Cli.Commands;
+
+using System.Globalization;
+using System.Text.Json;
+using Tokenmetry.Cli.Output;
+using Tokenmetry.Cli.Query;
+using Tokenmetry.Core.Models;
+
+/// <summary>
+/// 只读查询命令（设计 §7.2）：全部走 <see cref="Tokenmetry.Core.Services.UsageQueryService"/>，
+/// 不在 CLI 里重写聚合口径。默认英文表头 + Invariant 数字；<c>--json</c> 走 <see cref="CliJsonContext"/>。
+/// </summary>
+public static class QueryCommands
+{
+    private static readonly string[] FilterOptions =
+        ["today", "days", "from", "to", "all", "agent", "model", "project", "host", "device"];
+
+    public static async Task<int> RunSummaryAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        args.EnsureOnly(FilterOptions);
+        var session = await OpenAsync(args, env, stdout, ct);
+        if (session is null)
+        {
+            return 0;
+        }
+
+        var deviceId = await DeviceResolver.ResolveAsync(args.Get("device"), session.Settings, session.Store, ct);
+        var filter = RangeOptions.BuildFilter(args, Today(env), deviceId);
+        var kpi = await session.Query.GetKpiAsync(filter, ct);
+        var summary = ToSummaryDto(kpi);
+
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(summary, CliJsonContext.Default.SummaryDto));
+            return 0;
+        }
+
+        WriteSummary(stdout, summary);
+        return 0;
+    }
+
+    public static async Task<int> RunDailyAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        args.EnsureOnly(FilterOptions);
+        var session = await OpenAsync(args, env, stdout, ct);
+        if (session is null)
+        {
+            return 0;
+        }
+
+        var deviceId = await DeviceResolver.ResolveAsync(args.Get("device"), session.Settings, session.Store, ct);
+        var filter = RangeOptions.BuildFilter(args, Today(env), deviceId);
+        var series = await session.Query.GetDailySeriesAsync(filter, ct);
+        var models = await session.Query.GetModelBreakdownAsync(filter, ct);
+        var unpriced = models.Count(row => row.Cost.HasUnknownCost);
+
+        var rows = series.Select(ToDailyRow).ToList();
+        var total = Aggregate(rows);
+        var report = new DailyReportDto(rows, total, unpriced);
+
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Default.DailyReportDto));
+            return 0;
+        }
+
+        var table = new TableWriter(stdout);
+        table.Add("DATE", "INPUT", "OUTPUT", "CACHE_WRITE", "CACHE_READ", "TOTAL", "COST");
+        foreach (var row in rows)
+        {
+            table.Add(
+                row.Date,
+                OutputFormat.Tokens(row.InputTokens),
+                OutputFormat.Tokens(row.OutputTokens),
+                OutputFormat.Tokens(row.CacheCreationTokens),
+                OutputFormat.Tokens(row.CacheReadTokens),
+                OutputFormat.Tokens(row.TotalTokens),
+                OutputFormat.Cost(row.CostUsd, row.CostUnknown));
+        }
+
+        table.Add(
+            "TOTAL",
+            OutputFormat.Tokens(total.InputTokens),
+            OutputFormat.Tokens(total.OutputTokens),
+            OutputFormat.Tokens(total.CacheCreationTokens),
+            OutputFormat.Tokens(total.CacheReadTokens),
+            OutputFormat.Tokens(total.TotalTokens),
+            OutputFormat.Cost(total.CostUsd, total.CostUnknown));
+        table.Flush();
+
+        if (unpriced > 0)
+        {
+            stdout.WriteLine();
+            stdout.WriteLine($"{unpriced} model(s) have no known price; their costs show n/a.");
+        }
+
+        return 0;
+    }
+
+    public static async Task<int> RunTodayAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct)
+    {
+        args.EnsureOnly(FilterOptions);
+        var session = await OpenAsync(args, env, stdout, ct);
+        if (session is null)
+        {
+            return 0;
+        }
+
+        var deviceId = await DeviceResolver.ResolveAsync(args.Get("device"), session.Settings, session.Store, ct);
+        var filter = RangeOptions.BuildTodayFilter(args, Today(env), deviceId);
+        var kpi = await session.Query.GetKpiAsync(filter, ct);
+        var agents = await session.Query.GetAgentBreakdownAsync(filter, ct);
+        var summary = ToSummaryDto(kpi);
+        var agentReport = new DimensionReportDto(agents.Select(ToDimensionDto).ToList());
+
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(
+                new TodayDto(summary, agentReport), CliJsonContext.Default.TodayDto));
+            return 0;
+        }
+
+        WriteSummary(stdout, summary);
+        stdout.WriteLine();
+        WriteDimensionTable(stdout, agentReport.Rows);
+        return 0;
+    }
+
+    internal static async Task<QuerySession?> OpenAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, CancellationToken ct)
+    {
+        var paths = env.ResolvePaths(args.Get("data-dir"));
+        var settings = await SettingsFile.LoadAsync(paths, ct);
+        var session = await QuerySessionFactory.OpenAsync(paths, settings, ct);
+        if (session is null)
+        {
+            stdout.WriteLine("No data yet. Run 'tkm scan' first.");
+        }
+
+        return session;
+    }
+
+    internal static DateOnly Today(CliEnvironment env) => DateOnly.FromDateTime(DateTime.Now);
+
+    internal static SummaryDto ToSummaryDto(UsageKpiResult kpi)
+    {
+        var previous = kpi.PreviousPeriod;
+        return new SummaryDto(
+            kpi.TotalTokens,
+            kpi.Cost.KnownCostUsd,
+            kpi.Cost.HasUnknownCost,
+            kpi.SessionCount,
+            kpi.CacheReadTokens,
+            kpi.CacheReadShare,
+            previous is null
+                ? null
+                : new PeriodComparisonDto(
+                    previous.FromDay,
+                    previous.ToDay,
+                    previous.TotalTokens,
+                    previous.Cost.KnownCostUsd,
+                    previous.SessionCount,
+                    previous.CacheReadShare));
+    }
+
+    internal static DimensionRowDto ToDimensionDto(DimensionUsageRow row) =>
+        new(
+            row.Key,
+            string.IsNullOrWhiteSpace(row.DisplayName) ? row.Key : row.DisplayName,
+            row.SessionCount,
+            row.TotalTokens,
+            row.Cost.KnownCostUsd,
+            row.Cost.HasUnknownCost,
+            row.TokenShare);
+
+    internal static void WriteSummary(TextWriter stdout, SummaryDto summary)
+    {
+        var table = new TableWriter(stdout);
+        table.Add("TOKENS", OutputFormat.Tokens(summary.TotalTokens));
+        table.Add("COST", OutputFormat.Cost(summary.CostUsd, summary.CostUnknown));
+        table.Add("SESSIONS", summary.SessionCount.ToString(CultureInfo.InvariantCulture));
+        table.Add("CACHE READ", OutputFormat.Tokens(summary.CacheReadTokens));
+        table.Add("CACHE READ SHARE", OutputFormat.Percent(summary.CacheReadShare));
+        if (summary.PreviousPeriod is { } previous)
+        {
+            table.Add("PREVIOUS TOKENS", OutputFormat.Tokens(previous.TotalTokens));
+            table.Add("PREVIOUS COST", OutputFormat.Cost(previous.CostUsd, false));
+        }
+
+        table.Flush();
+        if (summary.CostUnknown)
+        {
+            stdout.WriteLine("Cost is partial: some models have no known price.");
+        }
+    }
+
+    internal static void WriteDimensionTable(TextWriter stdout, IReadOnlyList<DimensionRowDto> rows)
+    {
+        if (rows.Count == 0)
+        {
+            stdout.WriteLine("No data.");
+            return;
+        }
+
+        var table = new TableWriter(stdout);
+        table.Add("NAME", "SESSIONS", "TOKENS", "COST", "SHARE");
+        foreach (var row in rows)
+        {
+            table.Add(
+                row.Display,
+                row.SessionCount.ToString(CultureInfo.InvariantCulture),
+                OutputFormat.Tokens(row.TotalTokens),
+                OutputFormat.Cost(row.CostUsd, row.CostUnknown),
+                OutputFormat.Percent(row.TokenShare));
+        }
+
+        table.Flush();
+    }
+
+    private static DailyRowDto ToDailyRow(DailyUsagePoint point) =>
+        new(
+            point.Day,
+            point.InputTokens,
+            point.OutputTokens,
+            point.CacheCreationTokens,
+            point.CacheReadTokens,
+            point.TotalTokens,
+            point.Cost.KnownCostUsd,
+            point.Cost.HasUnknownCost);
+
+    private static DailyRowDto Aggregate(IReadOnlyList<DailyRowDto> rows)
+    {
+        var known = rows.Where(row => row.CostUsd.HasValue).Select(row => row.CostUsd!.Value).Sum();
+        return new DailyRowDto(
+            "TOTAL",
+            rows.Sum(row => row.InputTokens),
+            rows.Sum(row => row.OutputTokens),
+            rows.Sum(row => row.CacheCreationTokens),
+            rows.Sum(row => row.CacheReadTokens),
+            rows.Sum(row => row.TotalTokens),
+            rows.Any(row => row.CostUsd.HasValue) ? known : null,
+            rows.Any(row => row.CostUnknown));
+    }
+}

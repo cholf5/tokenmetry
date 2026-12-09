@@ -53,6 +53,9 @@ public sealed class CliApplication
             {
                 "setup" => await SetupCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "config" => await ConfigCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
+                "summary" => await QueryCommands.RunSummaryAsync(parsed, _environment, _stdout, _stderr, ct),
+                "daily" => await QueryCommands.RunDailyAsync(parsed, _environment, _stdout, _stderr, ct),
+                "today" => await QueryCommands.RunTodayAsync(parsed, _environment, _stdout, _stderr, ct),
                 _ => Unknown(parsed.Command),
             };
         }
