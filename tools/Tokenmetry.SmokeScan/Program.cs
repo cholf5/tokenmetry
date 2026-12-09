@@ -50,8 +50,6 @@ var rounds = args.Length > 0 && int.TryParse(args[0], out var parsed) && parsed 
 // 接线镜像 AppServices.cs（差集：无 DI 容器 / 无用户设置 / 无 UI 服务）。
 // 设置取默认值是有意为之：冒烟验证的是采集管道的 IO 行为，与用户的覆盖价、刷新间隔等无关。
 var settings = new AppSettings();
-var pricingClient = new ModelsDevPricingClient();
-var pricingEngine = new PricingEngine(catalog: new ModelCatalog(pricingClient));
 var scanRegistry = new IngestionScanRegistry();
 
 var smokeRoot = Path.Combine(Path.GetTempPath(), $"tokenmetry-smoke-{Guid.NewGuid():N}");
@@ -59,52 +57,11 @@ var logDirectory = Path.Combine(smokeRoot, "logs");
 Directory.CreateDirectory(logDirectory);
 var fileLog = new IngestionFileLogger(logDirectory, enabled: true);
 
-// 共用扫描注册表的适配器（同 AppServices 接线）；Pi 系适配器 identity cost 与主管道同引擎。
-var cindyLocator = new CindyLogLocator();
-var cindyOwnership = new CindyOwnershipIndex(cindyLocator);
-var claude = new ClaudeCodeJsonlAdapter(scanRegistry: scanRegistry);
-var codex = new CodexJsonlAdapter(
-    scanRegistry: scanRegistry,
-    additionalHomeCandidates: () => cindyLocator.ResolveCodexHomes(null));
-var dsh = new DshSessionAdapter(scanRegistry: scanRegistry);
-var qwen = new QwenCodeAdapter(scanRegistry: scanRegistry);
-var kimi = new KimiCodeAdapter(scanRegistry: scanRegistry);
-var grok = new GrokAdapter(scanRegistry: scanRegistry);
-var openClaw = new OpenClawAdapter(scanRegistry: scanRegistry);
-var pi = new PiAgentAdapter(pricingEngine: pricingEngine);
-var cindy = new CindyPiAdapter(locator: cindyLocator, pricingEngine: pricingEngine);
-
 var store = new SqliteUsageStore(Path.Combine(smokeRoot, "smoke.db"));
 await store.InitializeAsync();
 
-var dataSource = new LocalIngestionDataSource(
-    claude,
-    codex,
-    new ZCodeSqliteAdapter(),
-    dsh,
-    new CopilotSessionAdapter(),
-    new OpenCodeSqliteAdapter(),
-    new GooseSqliteAdapter(),
-    new HermesSqliteAdapter(),
-    new KiloSqliteAdapter(),
-    new GeminiCliAdapter(),
-    new AmpAdapter(),
-    new DroidAdapter(),
-    qwen,
-    kimi,
-    new CodebuffAdapter(),
-    pi,
-    cindy,
-    grok,
-    openClaw,
-    new AntigravityAdapter(),
-    pricingEngine,
-    store,
-    pricingClient,
-    timeZone: null,
-    scanRegistry,
-    fileLog,
-    cindyOwnership: cindyOwnership);
+// 20 源装配的唯一出处（与 tkm daemon 共用）；冒烟不再手抄适配器清单。
+var dataSource = LocalIngestionPipelineFactory.Create(settings, store, scanRegistry, fileLog);
 
 Console.WriteLine($"Tokenmetry 冒烟：{rounds} 轮 × 20 源采集扫描（临时目录 {smokeRoot}）");
 Console.WriteLine("源数据只读；facts 落临时库；结束自动清理。逐源明细见末尾。");
