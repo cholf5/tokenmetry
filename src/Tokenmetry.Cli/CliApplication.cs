@@ -1,5 +1,7 @@
 namespace Tokenmetry.Cli;
 
+using Tokenmetry.Cli.Commands;
+
 /// <summary>
 /// 命令分发（设计 §7）：0 成功 / 1 运行错误 / 2 用法错误。各命令的选项集由命令自己
 /// <see cref="CliArguments.EnsureOnly"/> 断言，全局选项始终允许。
@@ -49,6 +51,8 @@ public sealed class CliApplication
         {
             return parsed.Command switch
             {
+                "setup" => await SetupCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
+                "config" => await ConfigCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 _ => Unknown(parsed.Command),
             };
         }
