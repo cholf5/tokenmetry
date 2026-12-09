@@ -73,7 +73,8 @@ public class QwenFixtureReconciliationTests
             .Sum(entry => entry.TotalTokens).Should().Be(920);
     }
 
-    private static string GoldenLabel() => $"ccusage@{RealReconciliationEnvironment.CcusageVersion} golden({Path.GetFileName(FixturePaths.QwenGoldenPath)})";
+    // Qwen golden 用 20.1.3 录制（其余 fixture 仍 20.0.29），标签只引用文件名，避免版本误导。
+    private static string GoldenLabel() => $"golden({Path.GetFileName(FixturePaths.QwenGoldenPath)})";
 
     private static string OursLabel() => "自研链路(QwenCodeAdapter+PricingEngine)";
 }
