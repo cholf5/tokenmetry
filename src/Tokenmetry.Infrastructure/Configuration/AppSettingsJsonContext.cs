@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tokenmetry.Core.Models;
 
-namespace Tokenmetry.App.Services;
+namespace Tokenmetry.Infrastructure.Configuration;
 
 /// <summary>
 /// settings.json 的 JSON 源生成上下文（Native AOT 适配，P-004）：反射式序列化在 AOT 下

@@ -1,3 +1,4 @@
+using Tokenmetry.Infrastructure.Configuration;
 namespace Tokenmetry.Infrastructure.Plugins;
 
 /// <summary>

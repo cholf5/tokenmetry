@@ -5,7 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Tokenmetry.Core.Models;
 
-namespace Tokenmetry.App.Services;
+namespace Tokenmetry.Infrastructure.Configuration;
 
 public interface IAppSettingsStore
 {

@@ -1,3 +1,4 @@
+using Tokenmetry.Infrastructure.Configuration;
 using System;
 using System.IO;
 using System.Linq;
@@ -43,7 +44,7 @@ public partial class App : Application
                 ShowStartupError(errorDesktop, string.Format(
                     Localization.Translations.Instance.StartupErrorBodyFormat,
                     ex.Message,
-                    Services.AppPaths.CreateDefault().CacheDbPath));
+                    Infrastructure.Configuration.AppPaths.CreateDefault().CacheDbPath));
                 base.OnFrameworkInitializationCompleted();
                 return;
             }

@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace Tokenmetry.App.Services;
+namespace Tokenmetry.Infrastructure.Configuration;
 
 public sealed class AppPaths
 {

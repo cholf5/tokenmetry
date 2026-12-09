@@ -1,3 +1,4 @@
+using Tokenmetry.Infrastructure.Configuration;
 using System.IO;
 using Avalonia.Headless.XUnit;
 using Tokenmetry.App.DependencyInjection;

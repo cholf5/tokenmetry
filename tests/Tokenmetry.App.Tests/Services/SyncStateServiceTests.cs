@@ -1,3 +1,4 @@
+using Tokenmetry.Infrastructure.Configuration;
 namespace Tokenmetry.App.Tests.Services;
 
 using Microsoft.Data.Sqlite;
