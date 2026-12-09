@@ -63,6 +63,28 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
         }
     }
 
+    /// <summary>
+    /// 不自愈的严格读取（daemon 每轮热重载用）：文件不存在、解析失败、IO 失败统一返回 null，
+    /// 不把坏文件改名、不返回默认值——调用方据此保留 last-good 配置，而不是悄悄关闭同步。
+    /// </summary>
+    public async Task<AppSettings?> TryLoadAsync(CancellationToken ct = default)
+    {
+        if (!File.Exists(_paths.SettingsFilePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            await using var stream = File.OpenRead(_paths.SettingsFilePath);
+            return await JsonSerializer.DeserializeAsync(stream, Context.AppSettings, ct);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A-7 原子保存：先写同目录临时文件再 <see cref="File.Move(string,string,bool)"/> 覆盖，
     /// 崩溃 / 断电不会留下半截 settings.json（配合 LoadAsync 自愈双保险）。
     /// <para><b>并发纪律</b>：调用方（设置页 / 数据计价页 / 时间预设 / 筛选持久化 / 后台周检 /

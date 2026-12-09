@@ -52,6 +52,7 @@ public sealed class CliApplication
             return parsed.Command switch
             {
                 "setup" => await SetupCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
+                "daemon" => await DaemonCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "config" => await ConfigCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "summary" => await QueryCommands.RunSummaryAsync(parsed, _environment, _stdout, _stderr, ct),
                 "scan" => await ScanCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),

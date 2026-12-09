@@ -2,6 +2,7 @@ namespace Tokenmetry.Cli.Output;
 
 using System.Text.Json.Serialization;
 using Tokenmetry.Cli.Daemon;
+using Tokenmetry.Infrastructure.Sync;
 /// <summary>CLI JSON 输出 / 控制 socket 载荷的 source-gen 上下文（AOT/裁剪无反射）。</summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -13,4 +14,6 @@ using Tokenmetry.Cli.Daemon;
 [JsonSerializable(typeof(HourlyReportDto))]
 [JsonSerializable(typeof(TodayDto))]
 [JsonSerializable(typeof(ScanOutcome))]
+[JsonSerializable(typeof(DaemonStatusSnapshot))]
+[JsonSerializable(typeof(SyncRunResult))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;
