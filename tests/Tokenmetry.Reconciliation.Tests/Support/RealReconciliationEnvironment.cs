@@ -38,18 +38,23 @@ public static class RealReconciliationEnvironment
     /// <summary>DSH 蓝本目录覆盖环境变量（指向含 lib/usage.js 的 dsh-usage-stats 检出）。</summary>
     public const string BlueprintVariable = "TOKENMETRY_DSH_BLUEPRINT";
 
-    /// <summary>golden 录制与真实对账共用的 ccusage 版本（npx 标签，保证两侧行为一致）。</summary>
+    /// <summary>golden fixture 的录制版本（文件名与 fixture 测试的标签口径）。</summary>
     public const string CcusageVersion = "20.0.29";
 
     /// <summary>
-    /// Claude 真实数据对账的 CLI 版本：20.1.0 起 ccusage 用转录响应链把代理网关按 content block
-    /// 写出的多行折叠为一次响应（#2341 "Count proxied multi-block responses once regardless of
-    /// message ID shape"），本仓库去重器已按该口径移植；20.0.29 会把同一响应重复记账。
-    /// 20.1.3 起还包含「全零 + null speed 合成错误行静默丢弃」的 NullContract 口径（本仓库已按
-    /// 全零 + null speed 跳过）。fixture golden 不含这些形态（tokens 一致，已实测），
-    /// 故 golden 版本仍钉 20.0.29，只有 Claude 真实数据对账改用 20.1.3。
+    /// 本机真实数据对账统一使用的 CLI 版本：真实数据是持续写入的新形态，应与最新稳定版对账。
+    /// 20.1.3 含 #2341 代理网关多 block 折叠、#2377 Qwen 口径、#2378 Hermes reasoning、
+    /// #2492/#2505 未解释 token 与成本等已在蓝本侧落地的修正。
     /// </summary>
-    public const string ClaudeRealDataCcusageVersion = "20.1.3";
+    public const string RealDataCcusageVersion = "20.1.3";
+
+    /// <summary>
+    /// Claude 真实数据对账的专用版本（保留独立常量便于将来单独锚定）：20.1.0 起 ccusage 用转录
+    /// 响应链把代理网关按 content block 写出的多行折叠为一次响应（#2341），本仓库去重器已按该口径
+    /// 移植；20.0.29 会把同一响应重复记账。20.1.3 起还包含「全零 + null speed 合成错误行静默丢弃」
+    /// 的 NullContract 口径（本仓库已按全零 + null speed 跳过）。
+    /// </summary>
+    public const string ClaudeRealDataCcusageVersion = RealDataCcusageVersion;
 
     public static bool IsGateEnabled()
         => Environment.GetEnvironmentVariable(GateVariable) == "1";

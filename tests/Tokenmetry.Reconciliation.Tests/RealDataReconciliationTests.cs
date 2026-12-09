@@ -13,8 +13,9 @@ namespace Tokenmetry.Reconciliation.Tests;
 /// 任何条件不满足时 Skip 而非 Fail（任务卡验收口径）。
 /// 与 fixture 测试不同，本类会真的调用 `npx ccusage@&lt;version&gt; --json --offline`（首次需要网络下载包），
 /// 对本机真实数据（默认 ~/.codex、CLAUDE_CONFIG_DIR / ~/.claude）跑全链路对账。
-/// CLI 使用与 golden 相同的版本与参数（--timezone UTC、--offline），保证与 fixture 对账口径一致；
-/// 唯一例外是 Claude 真实数据（见 <see cref="RealReconciliationEnvironment.ClaudeRealDataCcusageVersion"/>）。
+/// CLI 使用与 fixture 录制相同的参数（--timezone UTC、--offline），版本取最新稳定版
+/// <see cref="RealReconciliationEnvironment.RealDataCcusageVersion"/>（fixture golden 仍按各自
+/// 录制版本比对）；Claude 单独保留 <see cref="RealReconciliationEnvironment.ClaudeRealDataCcusageVersion"/> 锚点。
 /// </summary>
 public class RealDataReconciliationTests(ITestOutputHelper output)
 {
@@ -676,7 +677,7 @@ public class RealDataReconciliationTests(ITestOutputHelper output)
     /// </summary>
     private string RunCli(string agent, string? version = null)
     {
-        var arguments = $"--yes ccusage@{version ?? RealReconciliationEnvironment.CcusageVersion} {agent} daily --json --offline --timezone UTC";
+        var arguments = $"--yes ccusage@{version ?? RealReconciliationEnvironment.RealDataCcusageVersion} {agent} daily --json --offline --timezone UTC";
         var runner = new CCUsageCliRunner("npx", arguments);
         try
         {

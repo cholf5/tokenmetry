@@ -15,6 +15,7 @@
 - **2026-10-30 → 20.0.45**（release commit `154e13bb`）：fast/flex 倍率表照抄、Claude 消息级去重键锚 20.0.45、Kimi k2.5/k2.6 候选、zstd rollout 读取（§6 第 6/7/8 条；11-01 的去重索引增量化不改语义）。
 - **2026-11-09 → 20.0.48**（本地 HEAD `0c1bdd19`）：ultrafast 档位（#1989）、OpenCode claude-agent 跨源去重（#2007）（§6 第 6/9 条）。
 - **2026-11-24 → 20.1.0 / 20.1.1**（PR #2341 / commit `45ab8193`）：Claude 代理网关「一次响应按 content block 写多行」的响应链去重（§8）。golden fixture 仍钉 20.0.29（该 fixture 全带 requestId、无此形态，两版本输出 tokens 实测一致）；Claude **真实数据**对账改用 20.1.1。
+- **2026-12-10 → 20.1.3**（release `862b4ba`；蓝本检出 `../ccusage` 停在 11-24 的 `538716a6`，本次按 GitHub tarball 对照 v20.1.3）：已移植 #2390 Claude 行预过滤允许 JSON 空白、#2377 Qwen cached⊂prompt 与 thinking⊂candidates、#2378 Hermes reasoning⊂output、全零 + null speed 合成行静默跳过；Qwen fixture golden 改用 20.1.3 录制，真实数据对账统一 20.1.3。**未移植（见 §12 待办）**：Pi omp fork 复制（#2631）、OpenCode `session_part` 原生会话链（#2627）、Codex fork/replay 与 service tier（#2384/#2511/#2512/#2624）、计价规则（#2434–#2508 长上下文档位、大小写/第三方宿主等）。
 - 结论速览：**fixture 对账 tokens 逐项精确一致、cost 全部一致；本机真实数据（Codex，19 文件 / 2931 条记录）tokens 级全等、cost 全期 $101.3856438 两侧一致**。对账暴露并修复了一处内置快照漏收（gpt-5.6-terra，详见差异归类 §5）。
 
 ## 1. 对账方法
@@ -123,6 +124,8 @@ I-004 备忘提到的新版 ccusage compaction 去重逻辑：本机 19 个真�
 9. **OpenCode claude-agent 跨源去重**（2026-11-09 起，随 ccusage 20.0.48 #2007）：OpenCode 的 claude-agent provider 内跑 Claude Code，Claude 会另写转录，统一入账双计。本仓库在采集管道仲裁丢弃 OpenCode claude-agent 行，当且仅当其原生会话（`content[].native.sessionID`）在**同一 UTC 日**被 Claude 源的主线程记录计了账；Claude 源缺席 / 零记录 / 只有 sidechain 用量 / 日期不同 → 保留。与蓝本的口径差异：蓝本按 Claude 源时区逐日匹配（daily 族），本仓固定 UTC；午夜跨界 turn 双计属两边共有的文档化限制。已知残留：升级前已双计入库的 OpenCode facts 行不会自动清退（facts 是 upsert、无"消失桶"清理语义，与日志删除后的残留同性质）。
 10. **DSH 蓝本目录外样本的成本**（A-0b，2026-11-23 起；DSH 于 2026-10-11 接入）：dsh-usage-stats 蓝本的 `estimateTokenCost` 只认其内置 DeepSeek 目录（`deepseek-v4-flash/pro` 的 flat + 时段规则），目录外路由（本机 `ark/glm-5.3-flash` 等）fail-closed 记 0；自研按 A-0b「未知成本纪律」把非 deepseek 路由记 `CostUsd = null`，交给采集侧定价引擎（快照 + models.dev + 用户覆盖）计价，仍缺价才进 `UnpricedModels` fail-loud。对账口径因此是 **tokens 精确一致 + 自研成本 ≥ 蓝本可计价合计**：蓝本全部样本可计价时仍要求两侧成本一致；存在目录外样本时，自研超出部分只允许来自这些样本。真实数据用例按此断言，不再要求"两侧同为 0"。
 11. **显式 `speed: null`**（2026-12-09 起）：ccusage 的 `GuardedUsage` 把 `speed` / `cache_creation_input_tokens` / `cache_read_input_tokens` 的显式 null 视为 NullContract，整行静默丢弃。自研链路只静默跳过「usage 全零 + speed 显式 null」的合成错误/拒绝/中断行（对齐 CLI，不留空日桶）；**带真实用量的 null-speed 行仍保留**（与 CLI 不同，属有意分歧；本机真实数据未出现该形态）。缺失 `speed` 字段与字符串 `"speed":"null"` 不在此列。
+12. **Qwen total 余量（extra）**（#2377 起）：`candidatesTokenCount` 已知且 `totalTokenCount > prompt+output` 时，CLI 把余量只计入 `totalTokens`、不计 `outputTokens`；本仓库沿用既有"余量并入 OutputTokens"的 billable 口径（fail-loud 分歧）。fixture 规避该形态，`Infrastructure.Tests` 覆盖自研口径。
+13. **Pi omp fork 复制 / OpenCode `session_part` 链接**（2026-12-10 记录）：ccusage 20.1.3 已支持 omp fork 前缀抑制（#2631）与从 `session_part` 读原生会话链（#2627），本仓库尚未移植（§12 待办），会重复计；真实数据出现前按 fail-loud 处理。
 
 ## 7. 对产品立场的意义
 
@@ -238,3 +241,36 @@ total 543,921,323 / $17.15537214），只是自研链路给"只有合成错误�
 - 新增单测：解析器 `Detects_explicitly_null_speed`（直读/包装/缺失/字符串形态）；适配器
   `Synthetic_error_lines_with_null_speed_are_skipped_quietly`（跳过全零合成行、保留带用量的
   null-speed 行、诊断仍为 Ok）。
+
+## 12. 2026-12-10 增量：同步到 ccusage v20.1.3（第一批）
+
+蓝本检出 `../ccusage` 停在 2026-11-24 的 `538716a6`（`45ab8193..538716a6` 共 67 个触及 adapter/core
+的提交未移植）；本次用 GitHub API 下载 v20.1.3 tarball（`862b4ba`）逐文件对照，先落地影响
+tokens 归属且可在本机验证的一批：
+
+| 变更 | 内容 | 验证 |
+|---|---|---|
+| #2390 Claude 行预过滤 | `"usage"` / `:` / `{` 之间允许 JSON 空白；旧实现按精确子串会漏行 | 解析器 whitespace theory + 适配器端到端用例 |
+| #2377 Qwen | `cachedContentTokenCount` 含在 prompt（input=prompt-cached）；thinking 含在 candidates（不再叠加）；candidates 被 `total-prompt` 截断；余量计入 total | 单测更新 + fixture golden 改 20.1.3 |
+| #2378 Hermes | `reasoning_tokens` 是 output 子集，不再并入 output/重复计价 | 单测更新；fixture reasoning 全 0，旧 golden 仍有效 |
+| null speed 合成行 | 全零 + `speed: null` 计入 LinesSkipped（见 §11） | 真实数据 Claude 恢复全绿 |
+
+本机复跑：fixture 50 通过 / 19 跳过 / 0 失败；真实数据 3 通过 / 15 跳过（无数据）/ 1 失败
+（OpenCode，§10 设计内 fail-loud）。真实数据对账版本统一改为 **20.1.3**
+（`RealReconciliationEnvironment.RealDataCcusageVersion`），Claude 专用锚点保留为别名；
+fixture golden 仍按各自录制版本（Qwen 例外，用 20.1.3 重录）。
+
+**待办（尚未移植，按影响面排序）**：
+
+1. **计价规则**（影响 cost，不改 tokens）：#2434–#2508 的长上下文档位（Claude/Gemini/override）、
+   大小写模型名优先级、第三方宿主（Bedrock/Google/ xAI）官方价投影、未解释 token 不计入成本
+   （#2492/#2505）等。本机 Codex/Claude 真实数据在 20.1.3 下 cost 仍全等，暂未暴露。
+2. **Codex fork/replay 与 service tier**：#2384 保留 fork 自身与祖先同签名的请求、#2511 复制
+   rollout 的配置价、#2512 statusline tier 变更、#2624 JSON 按 service tier 拆分。§6 第 8 条
+   （fork/子代理回放未移植）仍成立。
+3. **Pi omp fork 复制**（#2631）：title 行前置、`parentSession` 指向会话 id、`/tan` 零成本前缀、
+   `inheritedThroughEntryId` 边界。当前 PiReplayPlan 只处理父文件路径血缘。
+4. **OpenCode `session_part` 原生会话链**（#2627）：新版本把 message content 移入
+   `session_part`，`content` 为空；跨源去重会因读不到 `native.sessionID` 而双计。
+5. **Claude 项目过滤**（#2490/#2507/#2510）与 weekly 报表（#2488/#2509）：CLI/展示选项，
+   不影响 Tokens/Cost 行身份。

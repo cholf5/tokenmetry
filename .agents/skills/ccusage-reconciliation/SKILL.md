@@ -48,9 +48,9 @@ dotnet test tests/Tokenmetry.Reconciliation.Tests --filter "FullyQualifiedName~R
 
 ## 版本锚
 
-- golden 与多数真实数据对账钉 `CcusageVersion = "20.0.29"`。
-- Claude 真实数据对账用 `ClaudeRealDataCcusageVersion = "20.1.1"`（20.1.0 #2341 的代理网关多 block 口径）。
-- 不要全局升版本；版本差异按「新行为 → 单独 fixture + 新版本 golden」处理（范例：`claude-proxy-fixture-daily-v20.1.1.json`）。
+- fixture golden 按各自录制版本：多数 `CcusageVersion = "20.0.29"`；Qwen 因 #2377 改用 `20.1.3` 重录。
+- 本机真实数据对账统一用 `RealDataCcusageVersion = "20.1.3"`；`ClaudeRealDataCcusageVersion` 保留为专用锚点（同值）。
+- 不要全局升版本；版本差异按「新行为 → 单独 fixture + 新版本 golden」处理（范例：`claude-proxy-fixture-daily-v20.1.1.json`、`qwen-fixture-daily-v20.1.3.json`）。
 
 ## 差异判读
 
@@ -65,8 +65,10 @@ dotnet test tests/Tokenmetry.Reconciliation.Tests --filter "FullyQualifiedName~R
    - 档位倍率：自研静态表，不接 LiteLLM；Codex 只认日志内 `thread_settings_applied`
    - Kimi `kimi-for-coding` 按时间切 k2.5/k2.6
    - Codex 压缩 rollout：fork/子代理回放抑制与 compaction 去重**尚未移植**（会重复计）
-   - OpenCode claude-agent 跨源去重：UTC 口径；升级前已双计行不自动清退
+   - OpenCode claude-agent 跨源去重：UTC 口径；升级前已双计行不自动清退；新 `session_part` 链接**尚未移植**
    - 显式 `speed: null`：CLI 整行丢弃；自研只静默跳过「全零 + null speed」合成错误行，带真实用量的仍保留
+   - Qwen total 余量：CLI 只计 total，自研并入 output（fail-loud；fixture 规避该形态）
+   - Pi omp fork 复制：前缀抑制**尚未移植**（会重复计）
    - DSH 目录外路由：自研按 A-0b 交引擎计价，蓝本 fail-closed 记 0（自研成本 ≥ 蓝本可计价合计）
 4. 其他已知 fail-loud（reasoning/余量并入 output 等）见各 `<Agent>FixtureReconciliationTests` 的 XML 注释。
 5. 禁止用以下方式"修"差异：放松 `ReconciliationTolerance`、为了让测试过而重录 golden、把有意分歧当 bug。
