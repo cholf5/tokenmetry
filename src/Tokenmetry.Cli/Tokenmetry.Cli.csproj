@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>tkm</AssemblyName>
+    <RootNamespace>Tokenmetry.Cli</RootNamespace>
+    <Version>0.7.3</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tokenmetry.Core\Tokenmetry.Core.csproj" />
+    <ProjectReference Include="..\Tokenmetry.Infrastructure\Tokenmetry.Infrastructure.csproj" />
+    <InternalsVisibleTo Include="Tokenmetry.Cli.Tests" />
+  </ItemGroup>
+
+</Project>
