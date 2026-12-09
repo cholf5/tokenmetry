@@ -163,6 +163,7 @@ public static class ConfigCommand
         }
 
         await SettingsFile.SaveAsync(paths, settings, ct);
+        await ControlNotifier.TryReloadAsync(paths, ct);
 
         if (resetCursor)
         {

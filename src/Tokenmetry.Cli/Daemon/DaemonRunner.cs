@@ -75,7 +75,11 @@ public sealed class DaemonRunner
 
             try
             {
-                await Task.Delay(_interval, ct);
+                // 每轮按当前（可能刚热重载的）RefreshMinutes 排下一轮；配置改动无需重启 daemon。
+                var delay = _settings.RefreshMinutes >= 1
+                    ? TimeSpan.FromMinutes(_settings.RefreshMinutes)
+                    : _interval;
+                await Task.Delay(delay, ct);
             }
             catch (OperationCanceledException)
             {

@@ -48,6 +48,7 @@ public static class SetupCommand
         }
 
         var deviceName = await store.GetLocalDeviceNameAsync(ct);
+        await ControlNotifier.TryReloadAsync(paths, ct);
         stdout.WriteLine($"Relay configured: {settings.SyncEndpoint}");
         stdout.WriteLine($"Device: {deviceName}");
         stdout.WriteLine("Next: 'tkm sync' to push now, or 'tkm install' to run as a systemd user service.");

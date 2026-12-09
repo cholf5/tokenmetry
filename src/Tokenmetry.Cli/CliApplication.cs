@@ -56,6 +56,7 @@ public sealed class CliApplication
                 "config" => await ConfigCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "summary" => await QueryCommands.RunSummaryAsync(parsed, _environment, _stdout, _stderr, ct),
                 "scan" => await ScanCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
+                "sync" => await SyncCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "status" => await StatusCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "doctor" => await DoctorCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "daily" => await QueryCommands.RunDailyAsync(parsed, _environment, _stdout, _stderr, ct),
