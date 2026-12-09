@@ -901,6 +901,9 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
     {
         using var connection = await OpenAsync(ct);
 
+        // WAL 是持久库设置（重复执行幂等）：daemon 持续写、CLI 并发读的前提。
+        await ExecuteAsync(connection, "PRAGMA journal_mode=WAL;", ct);
+
         // schema_migrations 本身是 runner 自举表，不属于任何版本化迁移。
         await ExecuteAsync(connection, """
             CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1256,10 +1259,28 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private async Task<SqliteConnection> OpenAsync(CancellationToken ct)
+    internal const int BusyTimeoutMs = 5000;
+
+    /// <summary>
+    /// 每连接默认等待 30 秒（Microsoft.Data.Sqlite 的 Default Timeout 即 busy_timeout 的兜底）。
+    /// 无头 CLI 的查询进程与 daemon 写进程共享同一库（设计 §5.3）。
+    /// </summary>
+    internal static string BuildConnectionString(string dbPath) =>
+        new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            DefaultTimeout = 30,
+        }.ToString();
+
+    internal async Task<SqliteConnection> OpenAsync(CancellationToken ct)
     {
-        var connection = new SqliteConnection($"Data Source={_dbPath}");
+        var connection = new SqliteConnection(BuildConnectionString(_dbPath));
         await connection.OpenAsync(ct);
+
+        // busy_timeout 是连接级设置：放在迁移里只对迁移连接生效，等于没做。
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA busy_timeout={BusyTimeoutMs};";
+        await command.ExecuteNonQueryAsync(ct);
         return connection;
     }
 
