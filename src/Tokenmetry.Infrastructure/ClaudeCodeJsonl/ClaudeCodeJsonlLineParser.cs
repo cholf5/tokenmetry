@@ -13,8 +13,45 @@ namespace Tokenmetry.Infrastructure.ClaudeCodeJsonl;
 /// </summary>
 public partial class ClaudeCodeJsonlLineParser
 {
-    /// <summary>与 claude.rs USAGE_MARKER 一致：只有包含该片段的行才进入 JSON 解析。</summary>
+    /// <summary>与 claude.rs USAGE_MARKER 一致：只有包含该片段（允许 JSON 空白）的行才进入 JSON 解析。</summary>
     public const string UsageMarker = "\"usage\":{";
+
+    /// <summary>
+    /// usage 标记的行级预过滤，与 ccusage `LinePrefilter` 一致：<c>"usage"</c> 与 <c>:</c>、<c>{</c>
+    /// 之间允许 JSON 空白（空格 / tab / CR / LF）。ccusage 20.0.x 起（#2390）统计带空白的
+    /// <c>"usage": {</c>；旧实现按精确子串会漏掉这些行。
+    /// </summary>
+    public static bool HasUsageMarker(string line)
+    {
+        var index = 0;
+        while ((index = line.IndexOf("\"usage\"", index, StringComparison.Ordinal)) >= 0)
+        {
+            var cursor = index + "\"usage\"".Length;
+            cursor = SkipJsonWhitespace(line, cursor);
+            if (cursor < line.Length && line[cursor] == ':')
+            {
+                cursor = SkipJsonWhitespace(line, cursor + 1);
+                if (cursor < line.Length && line[cursor] == '{')
+                {
+                    return true;
+                }
+            }
+
+            index++;
+        }
+
+        return false;
+    }
+
+    private static int SkipJsonWhitespace(string line, int index)
+    {
+        while (index < line.Length && line[index] is ' ' or '\t' or '\r' or '\n')
+        {
+            index++;
+        }
+
+        return index;
+    }
 
     /// <summary>响应链跟踪的行标记：带转录链字段的行才参与 uuid/parentUuid 归链。</summary>
     public const string ParentUuidMarker = "\"parentUuid\":";

@@ -30,11 +30,11 @@ public class QwenCodeAdapterTests : IDisposable
         record.SessionId.Should().Be("session-json");
         record.ProjectPath.Should().Be("myProject");
         record.Model.Should().Be("qwen3-coder-plus");
-        record.InputTokens.Should().Be(100);
-        record.OutputTokens.Should().Be(60, "display output 50 + thoughts 10（extra 并入 OutputTokens，蓝本 billable 口径）");
+        record.InputTokens.Should().Be(95, "cached 5 已含在 prompt 100 内，input = prompt - cached");
+        record.OutputTokens.Should().Be(50, "thinking 是 candidates 的子集，thoughts 不再叠加");
         record.CacheCreationTokens.Should().Be(0);
         record.CacheReadTokens.Should().Be(5);
-        record.TotalTokens.Should().Be(165, "与蓝本 totalTokens（display + extra）一致");
+        record.TotalTokens.Should().Be(150, "prompt 100 + output 50（蓝本 2026-11-20 #2377 口径）");
         record.CostUsd.Should().BeNull("成本恒 null 交定价引擎");
         record.MessageId.Should().BeNull("Qwen 无 message id，去重走内容键");
         result.Diagnostics.Status.Should().Be(JsonlScanStatus.Ok);
@@ -69,9 +69,43 @@ public class QwenCodeAdapterTests : IDisposable
         var result = await CreateAdapter(root).ScanAsync();
 
         var record = result.Records.Should().ContainSingle().Subject;
-        record.OutputTokens.Should().Be(280, "display output 100 + total 缺口 180（extra）");
+        record.InputTokens.Should().Be(180, "prompt 200 - cached 20");
+        record.OutputTokens.Should().Be(300, "candidates 100 + total 余量 200（extra 并入 OutputTokens）");
         record.CacheReadTokens.Should().Be(20);
         record.TotalTokens.Should().Be(500);
+    }
+
+    /// <summary>蓝本 #2377：candidates 超过 total-prompt 的部分不可能是输出；cached 超过 prompt 时按 prompt 截断。</summary>
+    [Fact]
+    public async Task Candidates_are_capped_by_total_and_cache_read_by_prompt()
+    {
+        var root = CreateTempDataDir();
+        WriteChat(root, "projects/p/chats/chat.jsonl",
+            """{"type":"assistant","timestamp":"2026-01-02T00:00:00.000Z","sessionId":"session-a","usageMetadata":{"promptTokenCount":100,"candidatesTokenCount":400,"cachedContentTokenCount":300,"totalTokenCount":300}}""");
+
+        var result = await CreateAdapter(root).ScanAsync();
+
+        var record = result.Records.Should().ContainSingle().Subject;
+        record.InputTokens.Should().Be(0, "cached 300 按 prompt 100 截断");
+        record.CacheReadTokens.Should().Be(100);
+        record.OutputTokens.Should().Be(200, "candidates 400 按 total-prompt 200 截断");
+        record.TotalTokens.Should().Be(300);
+    }
+
+    /// <summary>蓝本 #2377：candidates 缺失时仍走 total 兜底，余量补输出；thoughts 永不叠加。</summary>
+    [Fact]
+    public async Task Missing_candidates_falls_back_to_total_without_thoughts()
+    {
+        var root = CreateTempDataDir();
+        WriteChat(root, "projects/p/chats/chat.jsonl",
+            """{"type":"assistant","timestamp":"2026-01-02T00:00:00.000Z","sessionId":"session-a","usageMetadata":{"promptTokenCount":100,"thoughtsTokenCount":40,"totalTokenCount":400}}""");
+
+        var result = await CreateAdapter(root).ScanAsync();
+
+        var record = result.Records.Should().ContainSingle().Subject;
+        record.OutputTokens.Should().Be(300, "output 为 0 时 total 缺口补入 output");
+        record.InputTokens.Should().Be(100);
+        record.TotalTokens.Should().Be(400);
     }
 
     [Fact]
@@ -348,9 +382,9 @@ public class QwenCodeAdapterTests : IDisposable
 
         var priced = engine.PriceRecord(result.Records.Should().ContainSingle().Subject);
         priced.Source.Should().Be(PricingSourceKind.Snapshot);
-        // 10000×$1/M + 5000×$5/M + 4000×$0.1/M = $0.01 + $0.025 + $0.0004
-        // （快照裸名键无 cache_read 价，按 input×0.1 推导——与 CLI 计价同式，golden 逐位一致）
-        priced.CostUsd.Should().Be(0.0354m);
+        // (10000-4000)×$1/M + 5000×$5/M + 4000×$0.1/M = $0.006 + $0.025 + $0.0004
+        // （cached 已含在 prompt 内；快照裸名键无 cache_read 价，按 input×0.1 推导）
+        priced.CostUsd.Should().Be(0.0314m);
         engine.GetUnpricedModels().Should().BeEmpty();
     }
 

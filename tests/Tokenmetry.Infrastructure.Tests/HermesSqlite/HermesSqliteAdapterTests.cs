@@ -14,7 +14,7 @@ public class HermesSqliteAdapterTests : IDisposable
     private readonly List<string> _tempDirs = new();
     private readonly List<string> _environmentVariables = new();
 
-    /// <summary>TC-001: 蓝本 loads_billable_hermes_sessions_from_state_db：五桶 + reasoning 并入 + actual cost 直采。</summary>
+    /// <summary>TC-001: 蓝本 loads_billable_hermes_sessions_from_state_db：五桶 + reasoning 不重复计 + actual cost 直采。</summary>
     [Fact]
     public async Task Loads_billable_hermes_sessions_from_state_db()
     {
@@ -46,7 +46,7 @@ public class HermesSqliteAdapterTests : IDisposable
         record.MessageId.Should().Be("hermes:session-1", "蓝本 message.id 形状");
         record.Model.Should().Be("claude-sonnet-4-20250514");
         record.InputTokens.Should().Be(1200);
-        record.OutputTokens.Should().Be(310, "reasoning = 10 并入 output（I-006 口径）");
+        record.OutputTokens.Should().Be(300, "reasoning 是 output 的子集，不再叠加（#2378）");
         record.CacheCreationTokens.Should().Be(20);
         record.CacheReadTokens.Should().Be(50);
         record.CostUsd.Should().Be(0.34m, "actual_cost_usd 直采（蓝本 recorded_positive_cost_is_trusted）");

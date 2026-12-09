@@ -180,6 +180,20 @@ public class ClaudeCodeJsonlLineParserTests
 
     [Theory]
     [InlineData("""{"message":{"usage":{"input_tokens":1}}}""", true)]
+    [InlineData("""{"message":{"usage": {"input_tokens":1}}}""", true)]
+    [InlineData("""{"message":{"usage" : {"input_tokens":1}}}""", true)]
+    [InlineData("{\"message\":{\"usage\":\t{\"input_tokens\":1}}}", true)]
+    [InlineData("{\"message\":{\"usage\":\n{\"input_tokens\":1}}}", true)]
+    [InlineData("""{"message":{"usage" : "text"}}""", false)]
+    [InlineData("""{"message":{"usage" : 5}}""", false)]
+    public void Usage_marker_accepts_json_whitespace(string line, bool expected)
+    {
+        // 蓝本 #2390：ccusage 的行级预过滤允许 "usage" 与 : 与 { 之间有 JSON 空白。
+        ClaudeCodeJsonlLineParser.HasUsageMarker(line).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("""{"message":{"usage":{"input_tokens":1}}}""", true)]
     [InlineData("""{"data":{"message":{"message":{"usage":{"input_tokens":1}}}}}""", true)]
     [InlineData("""{"message":{"role":"user","content":"hi"},"toolUseResult":{"usage":{"input_tokens":1}}}""", false)]
     [InlineData("""{"type":"attachment","attachment":{"usage":{"input_tokens":1}}}""", false)]

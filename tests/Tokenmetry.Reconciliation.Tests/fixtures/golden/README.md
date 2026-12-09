@@ -46,8 +46,9 @@
   archive 旧快照 latest-wins 去重、全零 tokenUsage 跳过、非 settings 的 .json 不发现。
   Qwen fixture 覆盖（I-011）：projects/&lt;p&gt;/chats/&lt;f&gt;.jsonl 三段布局过滤（transcripts/ 与 chats/deep/
   不发现）、user 行与无 usageMetadata 标记行预过滤、坏 JSON 行、usageMetadata null / 非对象 / 全零拒绝、
-  totalTokenCount 恰等四桶和（no-op 兜底边界）、output 为 0 时 total 缺口补 output、同内容键跨文件
-  first-wins 去重、双项目双日。
+  totalTokenCount 恰等四桶和（no-op 兜底边界）、candidates 缺失时 total 缺口补 output、同内容键跨文件
+  first-wins 去重、双项目双日。golden 用 20.1.3 录制：2026-11-20 #2377 起 cached 含在 prompt、
+  thinking 含在 candidates，与 20.0.29 的 token 归属不同。
   Kimi fixture 覆盖（I-013）：wire.jsonl 新旧双格式（3/5 段布局发现，4 段与 non-wire 不发现）、
   旧格式 StatusUpdate token_usage 五桶（cache_creation 计价、cache_write 按 input×1.25 推导与 CLI
   同式）、total 兜底 output 补齐、同 message_id 同刻 first-wins 去重、config.json 模型显示名、
@@ -138,8 +139,8 @@ DROID_SESSIONS_DIR="$PWD/$FX/droid" \
   > $FX/golden/droid-fixture-daily-v20.0.29.json
 
 QWEN_DATA_DIR="$PWD/$FX/qwen" \
-  npx --yes ccusage@20.0.29 qwen daily --json --offline --timezone UTC \
-  > $FX/golden/qwen-fixture-daily-v20.0.29.json
+  npx --yes ccusage@20.1.3 qwen daily --json --offline --timezone UTC \
+  > $FX/golden/qwen-fixture-daily-v20.1.3.json
 
 KIMI_DATA_DIR="$PWD/$FX/kimi" \
   npx --yes ccusage@20.0.29 kimi daily --json --offline --timezone UTC \

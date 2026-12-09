@@ -16,14 +16,15 @@ namespace Tokenmetry.Infrastructure.QwenCode;
 /// <item>字段语义（蓝本 QwenLine / QwenUsageMetadata，serde camelCase 精确绑定）：type / sessionId /
 /// timestamp / model 为 non_empty_string（非字符串或空白为 None，<b>保留值去首尾空白</b>）；
 /// usageMetadata 为严格 Option&lt;结构体&gt;——缺失或 null 视为 None（serde Option 语义），
-/// 非对象（标量/数组等）整个行反序列化失败；五个计数键（promptTokenCount / candidatesTokenCount /
-/// thoughtsTokenCount / cachedContentTokenCount / totalTokenCount）均为 lenient_u64（仅整数生效，
-/// 浮点/字符串/null/负数/缺失 → 0）。</item>
+/// 非对象（标量/数组等）整个行反序列化失败；计数键中 promptTokenCount / cachedContentTokenCount /
+/// totalTokenCount 为 lenient_u64（仅整数生效，浮点/字符串/null/负数/缺失 → 0），
+/// candidatesTokenCount 为「存在即 Some」的 lenient_u64（缺失才是 None，蓝本 present_u64）。</item>
 /// <item>记录条件：type 恰为 "assistant"（去空白后比较）且有 usageMetadata；token 口径
-/// input←prompt、output←candidates、cache_read←cachedContent；apply_total_token_fallback 兜底
-/// （thoughts 作 extra、total 为目标：output 为 0 补 output、否则缺口并入 extra）；四桶与 extra
-/// 全零的行不产出；extra（reasoning/total 余量）并入统一记录 OutputTokens（蓝本 billable_usage
-/// 的 output+extra 同式，总量与成本守恒）。</item>
+/// （蓝本 2026-11-20 #2377/2363）：cache_read←min(cachedContent, prompt)，input←prompt-cache_read
+/// （cached 已含在 prompt 内），output←total&gt;prompt ? min(candidates, total-prompt) : candidates
+/// （thinking 已含在 candidates 内，thoughts 不再叠加）；candidates 存在时 extra←total-(prompt+output)
+/// 的饱和差，缺失时走 apply_total_token_fallback(display, 0, total)；四桶与 extra 全零的行不产出；
+/// extra（total 余量）并入统一记录 OutputTokens（蓝本 billable_usage 的 output+extra 同式）。</item>
 /// <item>时间戳：行内 timestamp 经严格 RFC3339（蓝本 parse_ts_timestamp）校验——可解析即用原值；
 /// 缺失 / 非字符串 / 不可解析回退<b>文件 mtime（毫秒截断）</b>，mtime 不可得回退当前时间（蓝本
 /// SystemTime::now 同口径）。</item>
@@ -126,14 +127,23 @@ public sealed class QwenLogParser
             return null;
         }
 
-        var inputTokens = LenientJson.GetU64(usageElement, "promptTokenCount");
-        var outputTokens = LenientJson.GetU64(usageElement, "candidatesTokenCount");
-        var thoughtsTokens = LenientJson.GetU64(usageElement, "thoughtsTokenCount");
-        var cacheReadTokens = LenientJson.GetU64(usageElement, "cachedContentTokenCount");
+        var promptTokens = LenientJson.GetU64(usageElement, "promptTokenCount");
+        var cacheReadTokens = Math.Min(
+            LenientJson.GetU64(usageElement, "cachedContentTokenCount"), promptTokens);
+        // candidatesTokenCount 用「存在即 Some」语义：缺失才走 total 兜底，存在（即使为 0）按已知输出处理。
+        var hasCandidates = usageElement.TryGetProperty("candidatesTokenCount", out _);
+        var candidatesTokens = LenientJson.GetU64(usageElement, "candidatesTokenCount");
         var totalTokens = LenientJson.GetU64(usageElement, "totalTokenCount");
 
-        var displayUsage = new RawTokenUsage(inputTokens, outputTokens, 0, cacheReadTokens);
-        var (usage, extraTotalTokens) = TokenUsageFallback.Apply(displayUsage, thoughtsTokens, totalTokens);
+        // #2377/2363：cached 已含在 prompt 内，thinking 已含在 candidates 内，两者都不再叠加。
+        var outputTokens = totalTokens > promptTokens
+            ? Math.Min(candidatesTokens, totalTokens - promptTokens)
+            : candidatesTokens;
+
+        var displayUsage = new RawTokenUsage(promptTokens - cacheReadTokens, outputTokens, 0, cacheReadTokens);
+        var (usage, extraTotalTokens) = hasCandidates
+            ? (displayUsage, Math.Max(totalTokens - (promptTokens + outputTokens), 0))
+            : TokenUsageFallback.Apply(displayUsage, 0, totalTokens);
         if (usage.InputTokens == 0 && usage.OutputTokens == 0
             && usage.CacheReadTokens == 0 && extraTotalTokens == 0)
         {

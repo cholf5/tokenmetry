@@ -27,8 +27,8 @@ public enum HermesRowRejection
 ///   有限正 f64 截断 → 其余 0；started_at / cost 列 f64 优先 → i64 兜底，非有限按缺失；
 /// - 时间戳（蓝本 timestamp_from_number）：秒/毫秒判别（&gt;1e12 按毫秒，否则 ×1000），截断取整、须 &gt; 0；
 /// - 五桶与 cost（actual_cost_usd 优先、回退 estimated_cost_usd，非负）全零的行不是 usage 行，跳过；
-/// - reasoning（extra_total_tokens）并入 OutputTokens（I-006/I-009/I-012 口径；蓝本计价把 reasoning
-///   按输出价计费，成本一致；CLI daily 的 outputTokens 不含 reasoning——显示口径偏差见卡片 Dev Log）；
+/// - reasoning（蓝本 2026-11-20 #2378/2364）是 output 的子集，只参与"全零行不是 usage"判定，
+///   既不并入 OutputTokens 也不再按输出价重复计价；
 /// - 成本：stored cost（actual/estimated）&gt; 0 直接采用（蓝本 calculate_hermes_cost 同门槛），否则
 ///   CostUsd = null 交定价引擎（I-024 起走蓝本 model_candidates 候选链，见 BuildModelCandidates 接线）；
 /// - provider 归一化（蓝本 normalize_provider / infer_provider_from_model 全分支）与计价候选顺序
@@ -119,8 +119,8 @@ public static class HermesSessionParser
             //（蓝本 calculate_hermes_cost 的 cost_usd.filter(> 0) 门槛同式）。
             CostUsd = ToDecimalCost(costUsd),
             InputTokens = row.InputTokens,
-            // reasoning（蓝本 extra_total_tokens，按输出价计费）并入 output（I-006 口径）。
-            OutputTokens = SaturatingAdd(row.OutputTokens, row.ReasoningTokens),
+            // reasoning 是 output 的子集（蓝本 2026-11-20 #2378/2364），既不并入 output 也不重复计价。
+            OutputTokens = row.OutputTokens,
             CacheCreationTokens = row.CacheCreationTokens,
             CacheReadTokens = row.CacheReadTokens,
             MessageId = $"hermes:{row.SessionId}",

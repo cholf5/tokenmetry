@@ -68,7 +68,7 @@ public class ClaudeCodeJsonlAdapter : IClaudeCodeJsonlAdapter
 
         while (await reader.ReadLineAsync(ct) is { } line)
         {
-            var carriesUsage = line.Contains(ClaudeCodeJsonlLineParser.UsageMarker, StringComparison.Ordinal);
+            var carriesUsage = ClaudeCodeJsonlLineParser.HasUsageMarker(line);
             // 响应链只需要 uuid/parentUuid 存在的行；其余行（queue-operation、summary 等）照旧跳过。
             // usage 行同样带 parentUuid，但它按 Block 处理，不当作 Link。
             var mayLink = line.Contains(ClaudeCodeJsonlLineParser.ParentUuidMarker, StringComparison.Ordinal);

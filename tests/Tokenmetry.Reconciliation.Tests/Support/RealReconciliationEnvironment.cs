@@ -45,10 +45,11 @@ public static class RealReconciliationEnvironment
     /// Claude 真实数据对账的 CLI 版本：20.1.0 起 ccusage 用转录响应链把代理网关按 content block
     /// 写出的多行折叠为一次响应（#2341 "Count proxied multi-block responses once regardless of
     /// message ID shape"），本仓库去重器已按该口径移植；20.0.29 会把同一响应重复记账。
-    /// fixture golden 不含该形态（两种版本 tokens 一致，已实测），故 golden 版本仍钉 20.0.29，
-    /// 只有 Claude 真实数据对账改用 20.1.1。
+    /// 20.1.3 起还包含「全零 + null speed 合成错误行静默丢弃」的 NullContract 口径（本仓库已按
+    /// 全零 + null speed 跳过）。fixture golden 不含这些形态（tokens 一致，已实测），
+    /// 故 golden 版本仍钉 20.0.29，只有 Claude 真实数据对账改用 20.1.3。
     /// </summary>
-    public const string ClaudeRealDataCcusageVersion = "20.1.1";
+    public const string ClaudeRealDataCcusageVersion = "20.1.3";
 
     public static bool IsGateEnabled()
         => Environment.GetEnvironmentVariable(GateVariable) == "1";

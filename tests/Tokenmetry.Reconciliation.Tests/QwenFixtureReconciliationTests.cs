@@ -8,15 +8,16 @@ namespace Tokenmetry.Reconciliation.Tests;
 /// <summary>
 /// TC-001（Qwen 侧，I-011）：仓库内 Qwen fixture（合成 projects/*/chats/*.jsonl）上，自研链路
 /// （QwenCodeAdapter → PricingEngine 内置快照 → 按 UTC 日聚合）与 golden
-/// （ccusage 20.0.29 qwen daily --json --offline，QWEN_DATA_DIR 钉住 fixture，录制命令见
+/// （ccusage 20.1.3 qwen daily --json --offline，QWEN_DATA_DIR 钉住 fixture，录制命令见
 /// fixtures/golden/README.md）在容差内一致。qwen daily 输出形状与 claude 相同
 /// （modelBreakdowns 逐模型带 cost），golden 复用 claude DTO。
 /// fixture 语义覆盖：projects/&lt;p&gt;/chats/&lt;f&gt;.jsonl 三段布局过滤（transcripts/ 与 chats/deep/
 /// 不发现）、user 行与无标记行预过滤、坏 JSON 行、usageMetadata null/非对象（"oops"）/全零拒绝、
-/// totalTokenCount 恰等四桶和（no-op 兜底边界）、output 为 0 时 total 缺口补 output、
+/// totalTokenCount 恰等四桶和（no-op 兜底边界）、candidates 缺失时 total 缺口补 output、
 /// 同内容键跨文件 first-wins 去重、双项目双日。
-/// fixture 规避 thoughts&gt;0 与 total&gt;known 且 output 已知的行（CLI outputTokens 不含 extra，
-/// 见卡片偏差②），该语义由 Infrastructure 单测覆盖。
+/// 20.1.3 起 cached 含在 prompt、thinking 含在 candidates（#2377）；fixture 仍规避
+/// 「candidates 已知且 total 有余量」的行——余量在 CLI 只计入 total，本仓库并入 OutputTokens
+/// （既有 fail-loud 分歧），该语义由 Infrastructure 单测覆盖。
 /// </summary>
 public class QwenFixtureReconciliationTests
 {
@@ -50,26 +51,26 @@ public class QwenFixtureReconciliationTests
     {
         var ours = await UsageChainAggregator.AggregateQwenAsync(FixturePaths.QwenRoot);
 
-        // 02-23：chat-a（100/50/0/5，extra 0）+ chat-b（200/100/0/20，total 恰等四桶和 no-op）
-        // + dupe-chat（同内容键折叠）。
+        // 02-23：chat-a（prompt 100 - cached 5 → 95/50/5）+ chat-b（prompt 200 - cached 20，
+        // candidates 100 被 total-prompt 80 截断） + dupe-chat（同内容键折叠）。
         var first = ours.TotalEntries.Single(entry => entry.Date == "2026-02-23");
-        first.InputTokens.Should().Be(300);
-        first.OutputTokens.Should().Be(150);
+        first.InputTokens.Should().Be(275);
+        first.OutputTokens.Should().Be(130);
         first.CacheCreationTokens.Should().Be(0);
         first.CacheReadTokens.Should().Be(25);
-        first.TotalTokens.Should().Be(475);
+        first.TotalTokens.Should().Be(430);
 
-        // 02-24：chat-c 记录一（total 40 > known 10、output 为 0 → 缺口补 output 30）
-        // + 记录二（300/150/0/100）。
+        // 02-24：chat-c 记录一（candidates 缺失、total 40 > prompt 10 → 缺口补 output 30）
+        // + 记录二（prompt 300 - cached 100 → 200/150/100）。
         var second = ours.TotalEntries.Single(entry => entry.Date == "2026-02-24");
-        second.InputTokens.Should().Be(310);
+        second.InputTokens.Should().Be(210);
         second.OutputTokens.Should().Be(180, "30（total 缺口补入）+ 150");
         second.CacheReadTokens.Should().Be(100);
-        second.TotalTokens.Should().Be(590);
+        second.TotalTokens.Should().Be(490);
 
         // 记录内容：模型口径跨日合计（ModelEntries 为 日期×模型 粒度）。
         ours.ModelEntries.Where(entry => entry.Model == "qwen3-coder-plus")
-            .Sum(entry => entry.TotalTokens).Should().Be(1065);
+            .Sum(entry => entry.TotalTokens).Should().Be(920);
     }
 
     private static string GoldenLabel() => $"ccusage@{RealReconciliationEnvironment.CcusageVersion} golden({Path.GetFileName(FixturePaths.QwenGoldenPath)})";

@@ -25,7 +25,9 @@ public static class FixturePaths
 
     private const string DroidGoldenFileName = "droid-fixture-daily-v20.0.29.json";
 
-    private const string QwenGoldenFileName = "qwen-fixture-daily-v20.0.29.json";
+    // Qwen 自 2026-11-20 #2377 起改变 token 归属（cached 含在 prompt、thinking 含在 candidates），
+    // 旧 20.0.29 golden 不再适用；固定用 20.1.3 录制的 golden。
+    private const string QwenGoldenFileName = "qwen-fixture-daily-v20.1.3.json";
 
     private const string KimiGoldenFileName = "kimi-fixture-daily-v20.0.29.json";
 

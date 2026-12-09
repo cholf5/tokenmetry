@@ -1,0 +1,56 @@
+{
+  "daily": [
+    {
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 25,
+      "date": "2026-02-23",
+      "inputTokens": 275,
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 25,
+          "cost": 0.00093,
+          "inputTokens": 275,
+          "modelName": "qwen3-coder-plus",
+          "outputTokens": 130
+        }
+      ],
+      "modelsUsed": [
+        "qwen3-coder-plus"
+      ],
+      "outputTokens": 130,
+      "totalCost": 0.00093,
+      "totalTokens": 430
+    },
+    {
+      "cacheCreationTokens": 0,
+      "cacheReadTokens": 100,
+      "date": "2026-02-24",
+      "inputTokens": 210,
+      "modelBreakdowns": [
+        {
+          "cacheCreationTokens": 0,
+          "cacheReadTokens": 100,
+          "cost": 0.00113,
+          "inputTokens": 210,
+          "modelName": "qwen3-coder-plus",
+          "outputTokens": 180
+        }
+      ],
+      "modelsUsed": [
+        "qwen3-coder-plus"
+      ],
+      "outputTokens": 180,
+      "totalCost": 0.00113,
+      "totalTokens": 490
+    }
+  ],
+  "totals": {
+    "cacheCreationTokens": 0,
+    "cacheReadTokens": 125,
+    "inputTokens": 485,
+    "outputTokens": 310,
+    "totalCost": 0.00206,
+    "totalTokens": 920
+  }
+}

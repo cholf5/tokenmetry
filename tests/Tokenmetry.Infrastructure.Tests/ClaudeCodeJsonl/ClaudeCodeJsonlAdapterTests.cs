@@ -242,6 +242,25 @@ public class ClaudeCodeJsonlAdapterTests : IDisposable
         result.Diagnostics.LinesSkipped.Should().Be(1); // 全零合成行静默跳过，不产生空日桶
     }
 
+    /// <summary>蓝本 #2390：usage 键与冒号/对象之间带 JSON 空白的行同样计入。</summary>
+    [Fact]
+    public async Task Counts_usage_lines_written_with_json_whitespace()
+    {
+        var root = CreateTempRoot();
+        WriteSessionFile(root, "projects/project-a/session-a.jsonl",
+            """{"sessionId":"session-a","timestamp":"2026-06-20T10:00:00.000Z","message":{"id":"msg-ws","model":"claude","usage": {"input_tokens":100,"output_tokens":2}},"requestId":"req-ws"}""" + "\n");
+        var adapter = new ClaudeCodeJsonlAdapter(configuredRoot: root);
+
+        var result = await adapter.ScanAsync();
+
+        var record = result.Records.Should().ContainSingle().Subject;
+        record.MessageId.Should().Be("msg-ws");
+        record.InputTokens.Should().Be(100);
+        record.OutputTokens.Should().Be(2);
+        result.Diagnostics.LinesSkipped.Should().Be(0);
+        result.Diagnostics.InvalidRecords.Should().Be(0);
+    }
+
     /// <summary>TC-002: 重复运行幂等。</summary>
     [Fact]
     public async Task Repeated_scan_is_idempotent()
