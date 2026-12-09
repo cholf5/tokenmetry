@@ -102,7 +102,8 @@ public static class QueryCommands
     public static async Task<int> RunTodayAsync(
         CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct)
     {
-        args.EnsureOnly(FilterOptions);
+        // today 固定当天，不接受 --today/--days/--from/--to/--all（避免"看起来生效"的静默忽略）。
+        args.EnsureOnly("agent", "model", "project", "host", "device");
         var session = await OpenAsync(args, env, stdout, ct);
         if (session is null)
         {

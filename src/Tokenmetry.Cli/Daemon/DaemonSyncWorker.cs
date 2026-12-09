@@ -38,6 +38,7 @@ public sealed class DaemonSyncWorker(
     private ISyncBackend? _backend;
     private string? _backendKey;
     private bool _registered;
+    private string? _registeredName;
 
     public SyncRunResult? LastRun { get; private set; }
 
@@ -75,10 +76,12 @@ public sealed class DaemonSyncWorker(
         LastAttemptUtc = clock();
         try
         {
-            if (!_registered)
+            if (!_registered || !string.Equals(
+                    _registeredName, await store.GetLocalDeviceNameAsync(ct), StringComparison.Ordinal))
             {
                 await registrar(backend, ct);
                 _registered = true;
+                _registeredName = await store.GetLocalDeviceNameAsync(ct);
             }
 
             var engine = new SyncEngine(store, () => backend);
@@ -106,6 +109,7 @@ public sealed class DaemonSyncWorker(
         _backend = backendFactory();
         _backendKey = key;
         _registered = false;
+        _registeredName = null;
         return _backend;
     }
 }

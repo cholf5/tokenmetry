@@ -13,6 +13,8 @@ using Tokenmetry.Infrastructure.Sync;
 [JsonSerializable(typeof(SessionReportDto))]
 [JsonSerializable(typeof(HourlyReportDto))]
 [JsonSerializable(typeof(TodayDto))]
+[JsonSerializable(typeof(OfflineStatusDto))]
+[JsonSerializable(typeof(DoctorReportDto))]
 [JsonSerializable(typeof(ScanOutcome))]
 [JsonSerializable(typeof(DaemonStatusSnapshot))]
 [JsonSerializable(typeof(SyncRunResult))]

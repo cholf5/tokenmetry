@@ -45,6 +45,29 @@ public sealed class DaemonSyncWorkerTests
     }
 
     [Fact]
+    public async Task RunOnce_ReregistersWhenDeviceNameChanges()
+    {
+        var calls = new List<string>();
+        var backend = new FakeSyncBackend(calls);
+        var (_, paths, _, _) = TestApp.Create();
+        var store = new SqliteUsageStore(paths.CacheDbPath);
+        await store.InitializeAsync();
+        await store.SetLocalDeviceNameAsync("old-name", CancellationToken.None);
+
+        var settings = new AppSettings { SyncEnabled = true, SyncEndpoint = "http://r", SyncToken = "t" };
+        var worker = new DaemonSyncWorker(
+            store, () => settings, () => backend,
+            (_, _) => { calls.Add("register"); return Task.CompletedTask; },
+            () => DateTimeOffset.UtcNow);
+
+        await worker.RunOnceAsync(CancellationToken.None);
+        await store.SetLocalDeviceNameAsync("new-name", CancellationToken.None);
+        await worker.RunOnceAsync(CancellationToken.None);
+
+        Assert.Equal(2, calls.Count(call => call == "register"));
+    }
+
+    [Fact]
     public async Task RunOnce_OnFailure_RecordsErrorAndRethrows()
     {
         var (_, paths, _, _) = TestApp.Create();

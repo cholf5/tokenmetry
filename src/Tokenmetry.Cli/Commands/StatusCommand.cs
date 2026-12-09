@@ -18,7 +18,14 @@ public static class StatusCommand
         args.EnsureOnly();
         var paths = env.ResolvePaths(args.Get("data-dir"));
 
-        var response = await ControlCommands.TrySendAsync(paths, "status", TimeSpan.FromSeconds(2), ct);
+        var attempt = await ControlCommands.TrySendAsync(paths, "status", TimeSpan.FromSeconds(2), ct);
+        if (attempt.TimedOut)
+        {
+            stderr.WriteLine(ControlCommands.TimeoutMessage);
+            return 1;
+        }
+
+        var response = attempt.Response;
         if (response is not null)
         {
             if (!response.Ok)
@@ -51,20 +58,43 @@ public static class StatusCommand
             return 1;
         }
 
-        stdout.WriteLine("daemon: not running");
-
-        if (!File.Exists(paths.CacheDbPath))
+        var databaseInitialized = File.Exists(paths.CacheDbPath);
+        if (!databaseInitialized)
         {
-            stdout.WriteLine("database: not initialized — run 'tkm scan'.");
+            if (args.GetFlag("json"))
+            {
+                stdout.WriteLine(JsonSerializer.Serialize(
+                    new OfflineStatusDto("not running", paths.AppDataDirectory, false, null, null, null, 0),
+                    CliJsonContext.Default.OfflineStatusDto));
+            }
+            else
+            {
+                stdout.WriteLine("daemon: not running");
+                stdout.WriteLine("database: not initialized — run 'tkm scan'.");
+            }
+
             return 0;
         }
 
         var store = new SqliteUsageStore(paths.CacheDbPath);
         await store.InitializeAsync(ct);
         var (lastPushedAt, lastPullSeq) = await store.GetSyncCursorAsync(ct);
+        var deviceId = await store.GetLocalDeviceIdAsync(ct);
+        var deviceName = await store.GetLocalDeviceNameAsync(ct);
+
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(
+                new OfflineStatusDto(
+                    "not running", paths.AppDataDirectory, true, deviceId, deviceName, lastPushedAt, lastPullSeq),
+                CliJsonContext.Default.OfflineStatusDto));
+            return 0;
+        }
+
+        stdout.WriteLine("daemon: not running");
         stdout.WriteLine($"data directory: {paths.AppDataDirectory}");
-        stdout.WriteLine($"device id: {await store.GetLocalDeviceIdAsync(ct)}");
-        stdout.WriteLine($"device name: {await store.GetLocalDeviceNameAsync(ct)}");
+        stdout.WriteLine($"device id: {deviceId}");
+        stdout.WriteLine($"device name: {deviceName}");
         stdout.WriteLine($"last pushed at: {lastPushedAt?.ToString("O") ?? "(never)"}");
         stdout.WriteLine($"last pull seq: {lastPullSeq}");
         return 0;

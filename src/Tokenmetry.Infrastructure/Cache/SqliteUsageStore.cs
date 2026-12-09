@@ -1259,7 +1259,7 @@ public class SqliteUsageStore : IUsageStore, ISettingsSyncStateStore
         await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    internal const int BusyTimeoutMs = 5000;
+    internal const int BusyTimeoutMs = 30000;
 
     /// <summary>
     /// 每连接默认等待 30 秒（Microsoft.Data.Sqlite 的 Default Timeout 即 busy_timeout 的兜底）。

@@ -17,7 +17,14 @@ public static class ScanCommand
         args.EnsureOnly();
         var paths = env.ResolvePaths(args.Get("data-dir"));
 
-        var response = await ControlCommands.TrySendAsync(paths, "scan", TimeSpan.FromMinutes(30), ct);
+        var attempt = await ControlCommands.TrySendAsync(paths, "scan", TimeSpan.FromMinutes(30), ct);
+        if (attempt.TimedOut)
+        {
+            stderr.WriteLine(ControlCommands.TimeoutMessage);
+            return 1;
+        }
+
+        var response = attempt.Response;
         if (response is not null)
         {
             if (!response.Ok)
@@ -58,7 +65,7 @@ public static class ScanCommand
         }
 
         var settings = await SettingsFile.LoadAsync(paths, ct);
-        var outcomeLocal = await ScanRunner.RunAsync(paths, settings, ct);
+        var outcomeLocal = await ScanRunner.RunOnceAsync(paths, settings, ct);
         if (args.GetFlag("json"))
         {
             stdout.WriteLine(JsonSerializer.Serialize(outcomeLocal, CliJsonContext.Default.ScanOutcome));

@@ -39,7 +39,7 @@ public sealed class SqliteConcurrencyPragmaTests
         await using var connection = await store.OpenAsync(CancellationToken.None);
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA busy_timeout;";
-        Assert.Equal(5000L, Convert.ToInt64(await command.ExecuteScalarAsync()));
+        Assert.Equal(30000L, Convert.ToInt64(await command.ExecuteScalarAsync()));
     }
 
     [Fact]

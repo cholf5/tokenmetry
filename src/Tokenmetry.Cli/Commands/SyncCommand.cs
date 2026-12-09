@@ -34,7 +34,14 @@ public static class SyncCommand
             await store.SetSyncCursorAsync(null, null, ct);
         }
 
-        var response = await ControlCommands.TrySendAsync(paths, "sync", TimeSpan.FromMinutes(30), ct);
+        var attempt = await ControlCommands.TrySendAsync(paths, "sync", TimeSpan.FromMinutes(30), ct);
+        if (attempt.TimedOut)
+        {
+            stderr.WriteLine(ControlCommands.TimeoutMessage);
+            return 1;
+        }
+
+        var response = attempt.Response;
         if (response is not null)
         {
             if (!response.Ok)
@@ -43,7 +50,11 @@ public static class SyncCommand
                 return 1;
             }
 
-            WritePayload(stdout, args, response.PayloadJson);
+            if (!WritePayload(stdout, args, response.PayloadJson, stderr))
+            {
+                return 1;
+            }
+
             return 0;
         }
 
@@ -101,29 +112,40 @@ public static class SyncCommand
         }
     }
 
-    private static void WritePayload(TextWriter stdout, CliArguments args, string? payload)
+    private static bool WritePayload(TextWriter stdout, CliArguments args, string? payload, TextWriter stderr)
     {
         if (args.GetFlag("json"))
         {
             stdout.WriteLine(payload ?? "null");
-            return;
         }
 
         if (payload is null)
         {
-            stdout.WriteLine("sync complete.");
-            return;
+            if (!args.GetFlag("json"))
+            {
+                stderr.WriteLine("tkm: daemon reports sync is not configured (or skipped).");
+            }
+
+            return false;
         }
 
         var result = JsonSerializer.Deserialize(payload, CliJsonContext.Default.SyncRunResult);
         if (result is null)
         {
-            stdout.WriteLine("sync complete.");
+            if (!args.GetFlag("json"))
+            {
+                stderr.WriteLine("tkm: daemon reports sync is not configured (or skipped).");
+            }
+
+            return false;
         }
-        else
+
+        if (!args.GetFlag("json"))
         {
             WriteResult(stdout, result);
         }
+
+        return true;
     }
 
     private static void WriteResult(TextWriter stdout, SyncRunResult result) =>

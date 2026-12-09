@@ -75,16 +75,32 @@ public static class ControlServer
 
             try
             {
-                await HandleAsync(connection, handler, ct);
+                // 并发处理：一次长时间的 scan/sync 不能堵住 status；单连接异常就地吞掉。
+                _ = HandleConnectionAsync(connection, handler, ct);
             }
             catch (Exception)
             {
-                // 单条连接的坏请求不能拖垮 daemon；调用方经 status/日志观察。
-            }
-            finally
-            {
                 connection.Dispose();
             }
+        }
+    }
+
+    private static async Task HandleConnectionAsync(
+        Socket connection,
+        Func<ControlRequest, CancellationToken, Task<ControlResponse>> handler,
+        CancellationToken ct)
+    {
+        try
+        {
+            await HandleAsync(connection, handler, ct);
+        }
+        catch (Exception)
+        {
+            // 单条连接的坏请求不能拖垮 daemon；调用方经 status/日志观察。
+        }
+        finally
+        {
+            connection.Dispose();
         }
     }
 
@@ -95,7 +111,19 @@ public static class ControlServer
     {
         using var stream = new NetworkStream(connection, ownsSocket: false);
         using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
-        var line = await reader.ReadLineAsync(ct);
+
+        // 同一用户也可能有挂死客户端（连上不发换行）；请求行读 10 秒超时，不能占住连接直到关机。
+        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readCts.CancelAfter(TimeSpan.FromSeconds(10));
+        string? line;
+        try
+        {
+            line = await reader.ReadLineAsync(readCts.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return;
+        }
 
         ControlResponse response;
         try

@@ -68,6 +68,45 @@ public sealed class ControlTransportTests
     }
 
     [Fact]
+    public async Task ConcurrentRequests_DoNotBlockEachOther()
+    {
+        if (!Socket.OSSupportsUnixDomainSockets)
+        {
+            return;
+        }
+
+        var paths = new AppPaths(Path.Combine(Path.GetTempPath(), $"tokenmetry-cli-test-{Guid.NewGuid():N}"));
+        var path = SocketPath.Resolve(paths);
+        using var listener = ControlServer.Bind(path);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var slowEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var server = ControlServer.RunAsync(listener, async (request, _) =>
+        {
+            if (request.Command == "slow")
+            {
+                slowEntered.TrySetResult();
+                await release.Task;
+            }
+
+            return new ControlResponse(true, null, "{}");
+        }, cts.Token);
+
+        var slow = ControlClient.TrySendAsync(
+            path, new ControlRequest(ControlProtocol.Version, "slow"), TimeSpan.FromSeconds(5), cts.Token);
+        await slowEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var status = await ControlClient.TrySendAsync(
+            path, new ControlRequest(ControlProtocol.Version, "status"), TimeSpan.FromSeconds(2), cts.Token);
+
+        Assert.NotNull(status);
+        release.SetResult();
+        await slow.WaitAsync(TimeSpan.FromSeconds(5));
+        cts.Cancel();
+        await server;
+    }
+
+    [Fact]
     public void InstanceLock_IsExclusive()
     {
         var paths = new AppPaths(Path.Combine(Path.GetTempPath(), $"tokenmetry-cli-test-{Guid.NewGuid():N}"));

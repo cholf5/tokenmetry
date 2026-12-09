@@ -33,6 +33,13 @@ public sealed class InstanceLock : IDisposable
 
     public static bool IsHeld(AppPaths paths)
     {
+        // 数据目录不存在 = 从未运行过，绝不能被 DirectoryNotFoundException（IOException 子类）
+        // 误判成"锁被占"——首台服务器的第一条 tkm scan/status 会因此直接失败。
+        if (!Directory.Exists(paths.AppDataDirectory))
+        {
+            return false;
+        }
+
         try
         {
             using var stream = new FileStream(

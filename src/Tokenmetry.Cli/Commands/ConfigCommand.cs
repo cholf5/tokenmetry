@@ -163,7 +163,6 @@ public static class ConfigCommand
         }
 
         await SettingsFile.SaveAsync(paths, settings, ct);
-        await ControlNotifier.TryReloadAsync(paths, ct);
 
         if (resetCursor)
         {
@@ -171,6 +170,9 @@ public static class ConfigCommand
             await store.InitializeAsync(ct);
             await store.SetSyncCursorAsync(null, null, ct);
         }
+
+        // 游标复位之后再通知：否则 daemon 可能在复位前抢跑一轮，把新游标又推回去。
+        await ControlNotifier.TryReloadAsync(paths, ct);
     }
 
     private static bool ParseBool(string key, string value) =>

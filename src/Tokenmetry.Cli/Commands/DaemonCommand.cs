@@ -8,8 +8,10 @@ using Tokenmetry.Cli.Daemon;
 using Tokenmetry.Cli.Output;
 using Tokenmetry.Core.Abstractions;
 using Tokenmetry.Core.Models;
+using Tokenmetry.Core.Services;
 using Tokenmetry.Infrastructure.Cache;
 using Tokenmetry.Infrastructure.Configuration;
+using Tokenmetry.Infrastructure.LocalIngestion;
 using Tokenmetry.Infrastructure.Sync;
 
 /// <summary>
@@ -25,7 +27,21 @@ public static class DaemonCommand
         var paths = env.ResolvePaths(args.Get("data-dir"));
         Directory.CreateDirectory(paths.AppDataDirectory);
 
-        var settings = await new JsonAppSettingsStore(paths).LoadAsync(ct);
+        var settingsStore = new JsonAppSettingsStore(paths);
+        var settings = await settingsStore.TryLoadAsync(ct);
+        if (settings is null)
+        {
+            // 启动时没有 last-good 可保留：坏文件必须 loud fail，而不是静默回落默认值把同步关掉。
+            if (File.Exists(paths.SettingsFilePath))
+            {
+                stderr.WriteLine(
+                    "tkm: settings.json is corrupt; fix or remove it before starting the daemon.");
+                return 1;
+            }
+
+            settings = new AppSettings();
+        }
+
         var store = new SqliteUsageStore(paths.CacheDbPath);
         await store.InitializeAsync(ct);
 
@@ -70,6 +86,10 @@ public static class DaemonCommand
             SnapshotRejected: false));
 
         var settingsRef = new SettingsRef(settings);
+        var scanRegistry = new IngestionScanRegistry();
+        var fileLogger = new IngestionFileLogger(paths.LogDirectory, settings.FileLoggingEnabled);
+        var pipeline = ScanRunner.CreatePipeline(settings, store, scanRegistry, fileLogger);
+        var scanRunner = new ScanRunner(store, pipeline);
         var worker = new DaemonSyncWorker(
             store,
             () => settingsRef.Current,
@@ -80,7 +100,7 @@ public static class DaemonCommand
             paths,
             store,
             settings,
-            token => ScanRunner.RunAsync(paths, settingsRef.Current, token),
+            scanRunner.RunAsync,
             token => worker.RunOnceAsync(token),
             state,
             () => DateTimeOffset.UtcNow,
@@ -128,6 +148,7 @@ public static class DaemonCommand
             }
 
             listener.Dispose();
+            fileLogger.Dispose();
             sigterm?.Dispose();
             sigint?.Dispose();
         }
@@ -150,12 +171,24 @@ public static class DaemonCommand
             case "status":
                 return Ok(state.Current, CliJsonContext.Default.DaemonStatusSnapshot);
             case "scan":
-                return Ok(await ScanRunner.RunAsync(paths, runner.Settings, ct), CliJsonContext.Default.ScanOutcome);
+                return Ok(await runner.RunScanNowAsync(ct), CliJsonContext.Default.ScanOutcome);
             case "sync":
-                return Ok(await worker.RunOnceAsync(ct), CliJsonContext.Default.SyncRunResult);
+                return Ok(await runner.RunSyncNowAsync(ct), CliJsonContext.Default.SyncRunResult);
             case "reload":
                 settingsRef.Current = await new DaemonSettingsReloader(paths, log)
                     .ReloadAsync(runner.Settings, ct);
+                // setup/config set 之后立即补一轮同步（注册设备 + 推新凭据），不阻塞控制响应。
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await runner.RunSyncNowAsync(ct);
+                    }
+                    catch (Exception ex)
+                    {
+                        log.WriteLine($"[daemon] post-reload sync failed: {ex.Message}");
+                    }
+                }, CancellationToken.None);
                 return new ControlResponse(true, null, null);
             default:
                 return new ControlResponse(false, $"Unknown command '{request.Command}'.", null);

@@ -69,3 +69,25 @@ public sealed record HourlyReportDto(
     string TimeZoneId);
 
 public sealed record TodayDto(SummaryDto Summary, DimensionReportDto Agents);
+
+public sealed record OfflineStatusDto(
+    string Status,
+    string DataDirectory,
+    bool DatabaseInitialized,
+    string? DeviceId,
+    string? DeviceName,
+    DateTimeOffset? LastPushedAt,
+    long LastPullSeq);
+
+public sealed record DoctorReportDto(
+    string DataDirectory,
+    string SettingsFile,
+    string CacheDbPath,
+    bool DatabasePresent,
+    string? DeviceId,
+    string? DeviceName,
+    bool SyncEnabled,
+    string? SyncEndpoint,
+    bool SyncTokenSet,
+    bool SyncConfigured,
+    string? RelayHealth);
