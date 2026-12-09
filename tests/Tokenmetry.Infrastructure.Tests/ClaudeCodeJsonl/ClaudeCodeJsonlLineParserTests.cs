@@ -192,6 +192,18 @@ public class ClaudeCodeJsonlLineParserTests
         ClaudeCodeJsonlLineParser.HasUsagePayload(document.RootElement).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("""{"message":{"usage":{"input_tokens":0,"speed":null}}}""", true)]
+    [InlineData("""{"data":{"message":{"message":{"usage":{"input_tokens":0,"speed":null}}}}}""", true)]
+    [InlineData("""{"message":{"usage":{"input_tokens":0,"speed":"standard"}}}""", false)]
+    [InlineData("""{"message":{"usage":{"input_tokens":0,"speed":"null"}}}""", false)]
+    [InlineData("""{"message":{"usage":{"input_tokens":0}}}""", false)] // 缺失 speed 不算显式 null
+    public void Detects_explicitly_null_speed(string json, bool expected)
+    {
+        using var document = JsonDocument.Parse(json);
+        ClaudeCodeJsonlLineParser.HasExplicitNullSpeed(document.RootElement).Should().Be(expected);
+    }
+
     [Fact]
     public void Extracts_flat_nested_and_subagent_session_parts()
     {

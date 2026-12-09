@@ -217,6 +217,31 @@ public class ClaudeCodeJsonlAdapterTests : IDisposable
         second.Diagnostics.Status.Should().Be(ClaudeCodeScanStatus.Ok);
     }
 
+    /// <summary>
+    /// ccusage 的 NullContract：Claude Code 用「usage 全零 + speed 显式 null」写错误/拒绝/中断
+    /// 合成记录，ccusage 静默丢弃、不产生日桶。自研链路同样跳过且不计入 invalid（否则真实数据
+    /// 会把源染成 Partial）；带真实用量的 null-speed 行仍保留（§6 有意分歧）。
+    /// </summary>
+    [Fact]
+    public async Task Synthetic_error_lines_with_null_speed_are_skipped_quietly()
+    {
+        var root = CreateTempRoot();
+        WriteSessionFile(root, "projects/project-a/session-a.jsonl",
+            """{"sessionId":"session-a","timestamp":"2026-06-20T10:00:00.000Z","message":{"id":"msg-ok","model":"claude","usage":{"input_tokens":10,"output_tokens":1}},"requestId":"req-ok"}""" + "\n"
+            + """{"sessionId":"session-a","timestamp":"2026-06-20T11:00:00.000Z","isApiErrorMessage":true,"message":{"id":"msg-synth","model":"<synthetic>","usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"service_tier":null,"speed":null}}}""" + "\n"
+            + """{"sessionId":"session-a","timestamp":"2026-06-20T12:00:00.000Z","message":{"id":"msg-auto","model":"auto","usage":{"input_tokens":1000,"output_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"speed":null}}}""" + "\n");
+        var adapter = new ClaudeCodeJsonlAdapter(configuredRoot: root);
+
+        var result = await adapter.ScanAsync();
+
+        result.Records.Select(record => record.MessageId)
+            .Should().BeEquivalentTo(new[] { "msg-ok", "msg-auto" });
+        result.Records.Single(record => record.MessageId == "msg-auto").TotalTokens.Should().Be(1010);
+        result.Diagnostics.Status.Should().Be(ClaudeCodeScanStatus.Ok);
+        result.Diagnostics.InvalidRecords.Should().Be(0);
+        result.Diagnostics.LinesSkipped.Should().Be(1); // 全零合成行静默跳过，不产生空日桶
+    }
+
     /// <summary>TC-002: 重复运行幂等。</summary>
     [Fact]
     public async Task Repeated_scan_is_idempotent()

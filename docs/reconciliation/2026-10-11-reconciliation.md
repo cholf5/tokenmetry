@@ -122,6 +122,7 @@ I-004 备忘提到的新版 ccusage compaction 去重逻辑：本机 19 个真�
 8. **Codex 压缩 rollout**（2026-10-30 起）：`.jsonl.zst` 与明文同存时明文优先、跨目录按解压后路径去重；**fork/子代理回放抑制与 compaction 去重仍未移植**（独立计划），因此子代理会话继承的父历史当前会被重复计。
 9. **OpenCode claude-agent 跨源去重**（2026-11-09 起，随 ccusage 20.0.48 #2007）：OpenCode 的 claude-agent provider 内跑 Claude Code，Claude 会另写转录，统一入账双计。本仓库在采集管道仲裁丢弃 OpenCode claude-agent 行，当且仅当其原生会话（`content[].native.sessionID`）在**同一 UTC 日**被 Claude 源的主线程记录计了账；Claude 源缺席 / 零记录 / 只有 sidechain 用量 / 日期不同 → 保留。与蓝本的口径差异：蓝本按 Claude 源时区逐日匹配（daily 族），本仓固定 UTC；午夜跨界 turn 双计属两边共有的文档化限制。已知残留：升级前已双计入库的 OpenCode facts 行不会自动清退（facts 是 upsert、无"消失桶"清理语义，与日志删除后的残留同性质）。
 10. **DSH 蓝本目录外样本的成本**（A-0b，2026-11-23 起；DSH 于 2026-10-11 接入）：dsh-usage-stats 蓝本的 `estimateTokenCost` 只认其内置 DeepSeek 目录（`deepseek-v4-flash/pro` 的 flat + 时段规则），目录外路由（本机 `ark/glm-5.3-flash` 等）fail-closed 记 0；自研按 A-0b「未知成本纪律」把非 deepseek 路由记 `CostUsd = null`，交给采集侧定价引擎（快照 + models.dev + 用户覆盖）计价，仍缺价才进 `UnpricedModels` fail-loud。对账口径因此是 **tokens 精确一致 + 自研成本 ≥ 蓝本可计价合计**：蓝本全部样本可计价时仍要求两侧成本一致；存在目录外样本时，自研超出部分只允许来自这些样本。真实数据用例按此断言，不再要求"两侧同为 0"。
+11. **显式 `speed: null`**（2026-12-09 起）：ccusage 的 `GuardedUsage` 把 `speed` / `cache_creation_input_tokens` / `cache_read_input_tokens` 的显式 null 视为 NullContract，整行静默丢弃。自研链路只静默跳过「usage 全零 + speed 显式 null」的合成错误/拒绝/中断行（对齐 CLI，不留空日桶）；**带真实用量的 null-speed 行仍保留**（与 CLI 不同，属有意分歧；本机真实数据未出现该形态）。缺失 `speed` 字段与字符串 `"speed":"null"` 不在此列。
 
 ## 7. 对产品立场的意义
 
@@ -212,3 +213,28 @@ ID shape"）：
   incompleteSamples。同时修正原断言用 `Sum(TotalEntries)`（日总计 + 全期总计重复累加，显示 2×）
   取成本的问题，改用全期总计行。
 - OpenCode 维持 fail-loud 不变（reasoning 并入 output 是记录级口径差异，需人工判读）。
+
+## 11. 2026-12-09 增量：Claude 合成错误行不再制造空日桶（NullContract 对齐）
+
+本机复跑：fixture 回归 50 通过 / 19 跳过 / 0 失败；真实数据 19 个用例 3 通过 / 15 跳过（无数据）/
+1 失败（OpenCode，§10 已记录的设计内 fail-loud）。
+
+Claude 真实数据用例新增过 6 项差异，形态都是「`[缺失·CLI]` 2026-12-02..12-07 `ours=tokens=0 cost=0`」：
+全期 tokens 与 cost 仍逐项精确一致（input 3,551,032 / output 875,763 / cacheRead 539,494,528 /
+total 543,921,323 / $17.15537214），只是自研链路给"只有合成错误行"的日子建了全零日桶。
+
+根因与对齐：
+
+- Claude Code 用 `usage` 全零 + `speed: null` 写错误/拒绝/中断的合成记录（本机 15 行，全部
+  `model:"<synthetic>"`、`isApiErrorMessage: true`，分布在 2026-11-04 与 12-02..12-07）。
+- ccusage 的 `GuardedUsage` 把 `speed` / `cache_creation_input_tokens` / `cache_read_input_tokens`
+  的显式 null 视为 NullContract、整行静默丢弃（`usage_wire.rs`；20.1.x 蓝本已含此规则）。
+  自研此前只移植了 cache 两个字段，null speed 被当成"未指定档位"，合成行因此以全零记录入库。
+- 修复：`ClaudeCodeJsonlLineParser.HasExplicitNullSpeed` + 适配器在「usage 全零 + speed 显式 null」
+  时计入 `LinesSkipped` 并跳过（不计 `InvalidRecords`，避免真实数据把源长期染成 Partial）；
+  带真实用量的 null-speed 行仍保留（§6 第 11 条有意分歧）。
+- 合成探针（临时 fixture 直接跑 `ccusage@20.0.29 claude daily`）：零用量 + `speed:"standard"`
+  仍产生 0-token 日；零用量 + `speed:null` 被 CLI 丢弃——与上述规则一致。
+- 新增单测：解析器 `Detects_explicitly_null_speed`（直读/包装/缺失/字符串形态）；适配器
+  `Synthetic_error_lines_with_null_speed_are_skipped_quietly`（跳过全零合成行、保留带用量的
+  null-speed 行、诊断仍为 Ok）。

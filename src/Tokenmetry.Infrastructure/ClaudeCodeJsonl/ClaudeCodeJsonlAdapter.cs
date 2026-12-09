@@ -119,6 +119,17 @@ public class ClaudeCodeJsonlAdapter : IClaudeCodeJsonlAdapter
                         continue;
                     }
 
+                    // ccusage 的 NullContract：Claude Code 用「usage 全零 + speed 显式 null」
+                    // 写错误/拒绝/中断合成记录；ccusage 静默丢弃、不产生日桶。这里同样跳过，
+                    // 但不当成无效记录（否则真实数据会把源长期染成 Partial）。带真实用量的
+                    // null-speed 行仍保留，属 §6 有意分歧。
+                    if (record.TotalTokens == 0
+                        && ClaudeCodeJsonlLineParser.HasExplicitNullSpeed(document.RootElement))
+                    {
+                        linesSkipped++;
+                        continue;
+                    }
+
                     record.ResponseChainIndex = responseChain.TrackUsage(document.RootElement, record);
                     records.Add(record);
                 }

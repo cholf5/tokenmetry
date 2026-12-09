@@ -66,6 +66,8 @@ dotnet test tests/Tokenmetry.Reconciliation.Tests --filter "FullyQualifiedName~R
    - Kimi `kimi-for-coding` 按时间切 k2.5/k2.6
    - Codex 压缩 rollout：fork/子代理回放抑制与 compaction 去重**尚未移植**（会重复计）
    - OpenCode claude-agent 跨源去重：UTC 口径；升级前已双计行不自动清退
+   - 显式 `speed: null`：CLI 整行丢弃；自研只静默跳过「全零 + null speed」合成错误行，带真实用量的仍保留
+   - DSH 目录外路由：自研按 A-0b 交引擎计价，蓝本 fail-closed 记 0（自研成本 ≥ 蓝本可计价合计）
 4. 其他已知 fail-loud（reasoning/余量并入 output 等）见各 `<Agent>FixtureReconciliationTests` 的 XML 注释。
 5. 禁止用以下方式"修"差异：放松 `ReconciliationTolerance`、为了让测试过而重录 golden、把有意分歧当 bug。
 6. 确认是回归：修适配器/定价 → 加聚焦单测；新记录形态 → 补/重录 golden 并加结构断言。

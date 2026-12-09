@@ -90,6 +90,19 @@ public partial class ClaudeCodeJsonlLineParser
     }
 
     /// <summary>
+    /// 行的 usage.speed 是否<b>显式</b>为 null（直读行 <c>message.usage.speed</c> 与
+    /// agent progress 包装行 <c>data.message.message.usage.speed</c> 两处都查）。
+    /// ccusage 把显式 null speed 视为 NullContract；Claude Code 用它标记错误/拒绝/中断
+    /// 这类合成记录（usage 全零）。缺失 speed 与 <c>"speed":"null"</c> 字符串不算显式 null。
+    /// </summary>
+    public static bool HasExplicitNullSpeed(JsonElement root)
+        => HasExplicitNull(root, "/message/usage/speed")
+           || HasExplicitNull(root, "/data/message/message/usage/speed");
+
+    private static bool HasExplicitNull(JsonElement root, string pointer)
+        => TryGetPointer(root, pointer, out var value) && value.ValueKind == JsonValueKind.Null;
+
+    /// <summary>
     /// RFC 6901 JSON Pointer 查找，语义与 serde_json Value::pointer 一致：
     /// 路径存在即返回 true（值为 null 也算存在）；中间节点不是对象/数组则返回 false。
     /// </summary>
