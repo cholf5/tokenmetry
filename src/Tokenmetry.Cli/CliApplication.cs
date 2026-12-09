@@ -56,6 +56,10 @@ public sealed class CliApplication
                 "summary" => await QueryCommands.RunSummaryAsync(parsed, _environment, _stdout, _stderr, ct),
                 "daily" => await QueryCommands.RunDailyAsync(parsed, _environment, _stdout, _stderr, ct),
                 "today" => await QueryCommands.RunTodayAsync(parsed, _environment, _stdout, _stderr, ct),
+                "agents" => await QueryCommands.RunAgentsAsync(parsed, _environment, _stdout, _stderr, ct),
+                "models" => await QueryCommands.RunModelsAsync(parsed, _environment, _stdout, _stderr, ct),
+                "projects" => await QueryCommands.RunProjectsAsync(parsed, _environment, _stdout, _stderr, ct),
+                "devices" => await QueryCommands.RunDevicesAsync(parsed, _environment, _stdout, _stderr, ct),
                 _ => Unknown(parsed.Command),
             };
         }

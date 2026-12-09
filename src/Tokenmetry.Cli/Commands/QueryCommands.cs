@@ -129,6 +129,89 @@ public static class QueryCommands
         return 0;
     }
 
+    public static Task<int> RunAgentsAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct) =>
+        RunDimensionAsync(DimensionKind.Agents, args, env, stdout, stderr, ct);
+
+    public static Task<int> RunModelsAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct) =>
+        RunDimensionAsync(DimensionKind.Models, args, env, stdout, stderr, ct);
+
+    public static Task<int> RunProjectsAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct) =>
+        RunDimensionAsync(DimensionKind.Projects, args, env, stdout, stderr, ct);
+
+    public static Task<int> RunDevicesAsync(
+        CliArguments args, CliEnvironment env, TextWriter stdout, TextWriter stderr, CancellationToken ct) =>
+        RunDimensionAsync(DimensionKind.Devices, args, env, stdout, stderr, ct);
+
+    private enum DimensionKind
+    {
+        Agents,
+        Models,
+        Projects,
+        Devices,
+    }
+
+    private static async Task<int> RunDimensionAsync(
+        DimensionKind kind,
+        CliArguments args,
+        CliEnvironment env,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken ct)
+    {
+        args.EnsureOnly(FilterOptions);
+        var session = await OpenAsync(args, env, stdout, ct);
+        if (session is null)
+        {
+            return 0;
+        }
+
+        var deviceId = await DeviceResolver.ResolveAsync(args.Get("device"), session.Settings, session.Store, ct);
+        var filter = RangeOptions.BuildFilter(args, Today(env), deviceId);
+        var rows = kind switch
+        {
+            DimensionKind.Agents => await session.Query.GetAgentBreakdownAsync(filter, ct),
+            DimensionKind.Models => await session.Query.GetModelBreakdownAsync(filter, ct),
+            DimensionKind.Projects => await session.Query.GetProjectBreakdownAsync(filter, ct),
+            DimensionKind.Devices => await session.Query.GetDeviceBreakdownAsync(filter, ct),
+            _ => throw new InvalidOperationException($"Unknown dimension {kind}."),
+        };
+
+        var dtos = rows.Select(ToDimensionDto).ToList();
+        if (kind == DimensionKind.Devices)
+        {
+            var names = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [await session.Store.GetLocalDeviceIdAsync(ct)] = await session.Store.GetLocalDeviceNameAsync(ct),
+            };
+            foreach (var remote in await session.Store.GetRemoteDevicesAsync(ct))
+            {
+                names[remote.DeviceId] = remote.Name;
+            }
+
+            dtos = dtos
+                .Select(row => row with
+                {
+                    Display = names.TryGetValue(row.Key, out var name) && !string.IsNullOrWhiteSpace(name)
+                        ? name
+                        : row.Key,
+                })
+                .ToList();
+        }
+
+        var report = new DimensionReportDto(dtos);
+        if (args.GetFlag("json"))
+        {
+            stdout.WriteLine(JsonSerializer.Serialize(report, CliJsonContext.Default.DimensionReportDto));
+            return 0;
+        }
+
+        WriteDimensionTable(stdout, dtos);
+        return 0;
+    }
+
     internal static async Task<QuerySession?> OpenAsync(
         CliArguments args, CliEnvironment env, TextWriter stdout, CancellationToken ct)
     {
