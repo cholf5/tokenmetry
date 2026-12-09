@@ -59,6 +59,8 @@ public sealed class CliApplication
                 "sync" => await SyncCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "status" => await StatusCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
                 "doctor" => await DoctorCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
+                "install" => await InstallCommand.RunAsync(parsed, _environment, _stdout, _stderr, ct),
+                "uninstall" => await InstallCommand.RunUninstallAsync(parsed, _environment, _stdout, _stderr, ct),
                 "daily" => await QueryCommands.RunDailyAsync(parsed, _environment, _stdout, _stderr, ct),
                 "today" => await QueryCommands.RunTodayAsync(parsed, _environment, _stdout, _stderr, ct),
                 "agents" => await QueryCommands.RunAgentsAsync(parsed, _environment, _stdout, _stderr, ct),
