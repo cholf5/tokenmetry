@@ -117,6 +117,8 @@ Cindy 只接 Pi runtime：用它启动的 Claude Code / Codex 会话仍计入各
 - **Linux x64** —— 单文件二进制 zip（含 `plugin-host/`）
 - **自建同步中继（Linux x64）** —— `Tokenmetry-relay-linux-x64.tar.gz`：Native AOT 自包含服务器，
   解包即跑、目标机不需要 .NET；见 [docs/selfhost.md](docs/selfhost.md)
+- **无头 Linux CLI（x64 / arm64）** —— `tkm-linux-x64.tar.gz` / `tkm-linux-arm64.tar.gz`：
+  Native AOT 采集器，服务器上不需要图形界面与 .NET；见[无头 CLI](docs/headless-cli.md)
 
 文件名不带版本号（版本以 Release tag 为准），体积以 Releases 页为准。
 

@@ -130,6 +130,8 @@ all three platforms on every tag:
 - **Self-hosted sync relay (Linux x64)** — `Tokenmetry-relay-linux-x64.tar.gz`: a Native AOT,
   self-contained server that runs straight from the extracted folder, no .NET required;
   see [docs/selfhost.md](docs/selfhost.md)
+- **Headless Linux CLI** — `tkm-linux-x64.tar.gz` / `tkm-linux-arm64.tar.gz`: a Native AOT
+  collector for servers (no GUI, no .NET runtime); see [headless CLI](docs/headless-cli.md)
 
 File names carry no version (the release tag is the version); sizes live on the Releases page.
 

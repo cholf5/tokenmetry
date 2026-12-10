@@ -36,12 +36,14 @@ if ! dotnet build src/Tokenmetry.Relay/Tokenmetry.Relay.csproj -c Release -r lin
   FAILED="$FAILED relay-linux-x64"
 fi
 
-# 无头 CLI 同样是 Native AOT 发布件（scripts/package-cli.sh）；只打 Linux 两个 RID。
-printf '==> AOT 分析 tkm linux-x64\n'
-if ! dotnet build src/Tokenmetry.Cli/Tokenmetry.Cli.csproj -c Release -r linux-x64 \
-    -p:PublishAot=true -v q --nologo; then
-  FAILED="$FAILED tkm-linux-x64"
-fi
+# 无头 CLI 同样是 Native AOT 发布件（scripts/package-cli.sh），发布面是 Linux 两个 RID。
+for rid in linux-x64 linux-arm64; do
+  printf '==> AOT 分析 tkm %s\n' "$rid"
+  if ! dotnet build src/Tokenmetry.Cli/Tokenmetry.Cli.csproj -c Release -r "$rid" \
+      -p:PublishAot=true -v q --nologo; then
+    FAILED="$FAILED tkm-$rid"
+  fi
+done
 
 if [ -n "$FAILED" ]; then
   printf 'AOT 预检失败：%s\n' "$FAILED" >&2
@@ -49,4 +51,4 @@ if [ -n "$FAILED" ]; then
   exit 1
 fi
 
-printf 'AOT 预检通过：%s\n' "$RIDS"
+printf 'AOT 预检通过：%s relay-linux-x64 tkm-linux-x64 tkm-linux-arm64\n' "$RIDS"

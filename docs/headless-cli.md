@@ -22,11 +22,15 @@ sudo ln -sf ../libexec/tkm/tkm /usr/local/bin/tkm
 tkm --version
 ```
 
-升级时替换 `/usr/local/libexec/tkm/` 下的两个文件即可，软链不用动。
+升级时替换 `/usr/local/libexec/tkm/` 下的两个文件即可，软链不用动；然后
+`systemctl --user restart tokenmetry`——运行中的 daemon 不会自动换成新二进制。
 
 `tkm` 是 Native AOT 原生可执行，不需要预装 .NET 运行时，也不会在启动时往临时目录解压。
 `libe_sqlite3.so` 是 SQLite 原生库（AOT 不把它嵌进可执行）：只复制 `tkm` 而漏掉它，
 `scan` 和查询会在运行期报库加载失败。
+
+运行前提：**glibc 的 Linux**（x64/arm64），系统需有 **libicu** 与 **tzdata**（Ubuntu/Debian/
+RHEL 默认都有；`hourly` 与会话日期过滤要按本地时区换算）。不提供 Alpine/musl 版本。
 
 不用担心别的程序也带 `libe_sqlite3.so`：动态库按**进程**解析，tkm 优先从自己可执行文件
 所在目录（软链会解析到真实目录）加载，系统里其它同名库不会被选中；只有同一个目录里放了
@@ -114,6 +118,8 @@ tkm config path           # settings.json 位置
 - **库被锁**：确认没有第二个 daemon / 桌面端在写同一数据目录；WAL + 30 秒等待通常足够。
 - **`libe_sqlite3.so` 加载失败**：`tkm` 与 `libe_sqlite3.so` 不在同一目录；把两个文件放在一起
   （升级时也要两个一起换，不能只替换 `tkm`）。
+- **启动报 `Couldn't find a valid ICU package`**：目标机缺 libicu，或跑在 Alpine/musl 上；
+  换 glibc 发行版并安装 libicu 与 tzdata。
 - **手工改 settings.json 换了账号**：执行 `tkm sync --reset-cursor`。
 
 ## 隐私

@@ -211,6 +211,11 @@ for want in "Tokenmetry-osx-arm64.zip" "Tokenmetry-osx-x64.zip" \
     *",$want,"*) ;;
     *) MISSING="$MISSING $want" ;;
   esac
+  # 应用内自更新把校验和当硬前提：资产在而 sidecar 缺，同样是坏发布。
+  case ",$ASSETS," in
+    *",$want.sha256,"*) ;;
+    *) MISSING="$MISSING $want.sha256" ;;
+  esac
 done
 if [ -n "$MISSING" ]; then
   echo "Release 产物缺失：${MISSING}。可在 Actions 页 Re-run release job，或删 tag 重跑脚本。" >&2

@@ -15,10 +15,12 @@
 # check); scripts/release.sh bumps the csproj before tagging, and CI rejects
 # a tag that disagrees.
 #
-# Asset naming contract (six assets + six checksum sidecars):
+# Asset naming contract (eight assets + eight checksum sidecars):
 #   Tokenmetry-{rid}.zip              rid ∈ osx-arm64 / osx-x64 / win-x64 / linux-x64
 #   Tokenmetry-win-x64-setup.exe      Windows installer (Inno Setup)
 #   Tokenmetry-relay-linux-x64.tar.gz self-hostable relay, Native AOT (scripts/package-relay.sh)
+#   tkm-{rid}.tar.gz                  headless CLI, Native AOT (scripts/package-cli.sh)
+#                                     rid ∈ linux-x64 / linux-arm64；内含 libe_sqlite3.so
 # plus one <asset>.sha256 per asset (sha256sum format).
 #
 # File names carry no version: the release tag is the only version statement,
@@ -147,6 +149,13 @@ jobs:
       - name: AOT analysis (relay)
         run: >
           dotnet build src/Tokenmetry.Relay/Tokenmetry.Relay.csproj -c Release -r linux-x64
+          -p:PublishAot=true
+      # tkm 也是 Native AOT。CLI 的 IsAotCompatible 只分析本工程，而它链接的
+      # Infrastructure（Relay 不引用）要到打包 publish 时才首次跑 AOT 分析器；
+      # 这里提前到 test job，避免 tag 推完才发现 IL2026/IL3050。
+      - name: AOT analysis (tkm)
+        run: >
+          dotnet build src/Tokenmetry.Cli/Tokenmetry.Cli.csproj -c Release -r linux-x64
           -p:PublishAot=true
 
   # Packaging jobs run only on tag / manual triggers. The version comes from
@@ -404,31 +413,45 @@ jobs:
           TOKENMETRY_RELAY_DB="$RUNNER_TEMP/relay-smoke.db" ./relay-smoke/Tokenmetry.Relay token list
           kill "$RELAY_PID" || true
       # 无头 CLI tkm（Linux 常驻采集）：Native AOT 原生可执行，目标机不需要 .NET。
-      # AOT 链接需要 clang/zlib；linux-arm64 是从 x64 交叉链接，还要 aarch64 的 gcc/binutils
-      # 提供目标 libc 与 ld（ILCompiler 会自动拼 --target=aarch64-linux-gnu）。
+      # AOT 链接需要 clang/zlib；StripSymbols 走 llvm-objcopy（clang 链接时 ILCompiler 只认
+      # 这个名字，裸 objcopy 是 x64-only，解析不了 arm64 ELF），所以必须装 llvm。
+      # linux-arm64 是从 x64 交叉链接，还要 aarch64 的 gcc/binutils 提供目标 libc 与 ld
+      # （ILCompiler 会自动拼 --target=aarch64-linux-gnu）。
       # 产物是「可执行 + libe_sqlite3.so」，两者必须同目录。
       # 交叉链接在 x64 runner 上完成，不需要 arm64 机器；冒烟只跑 x64（runner 本身是 x64）。
       - name: Package headless CLI (tkm, Native AOT)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq \
-            clang zlib1g-dev gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu >/dev/null
+            clang llvm zlib1g-dev binutils gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu >/dev/null
           scripts/package-cli.sh
           test -f dist/tkm-linux-x64.tar.gz
           test -f dist/tkm-linux-arm64.tar.gz
       - name: Smoke test tkm (x64)
         run: |
+          set -o pipefail
           mkdir -p tkm-smoke && tar -xzf dist/tkm-linux-x64.tar.gz -C tkm-smoke
           test -x tkm-smoke/tkm
           test -f tkm-smoke/libe_sqlite3.so
           test -f tkm-smoke/headless-cli.md
-          ./tkm-smoke/tkm --version | grep -qx "tkm ${VERSION}" \
+          # 交叉发布最容易出的错是 arm64 包里链进了 x64 的库；先按 ELF 架构校验。
+          mkdir -p tkm-arm64 && tar -xzf dist/tkm-linux-arm64.tar.gz -C tkm-arm64
+          readelf -h tkm-smoke/tkm | grep -qi 'x86-64'
+          readelf -h tkm-smoke/libe_sqlite3.so | grep -qi 'x86-64'
+          readelf -h tkm-arm64/tkm | grep -q 'AArch64'
+          readelf -h tkm-arm64/libe_sqlite3.so | grep -q 'AArch64'
+          ./tkm-smoke/tkm --version | grep -x "tkm ${VERSION}" >/dev/null \
             || { echo "::error::tkm --version mismatch (expected ${VERSION})"; ./tkm-smoke/tkm --version; exit 1; }
-          # --version 碰不到 SQLite/时区：scan 建库跑迁移、daily 按本地时区分桶，
-          # 两者合起来才是「AOT 产物真能干活」的最小冒烟。
+          # --version 碰不到 SQLite/时区：scan 建库跑迁移、daily 验 JSON 与读库路径；
+          # hourly 在 TZ=Asia/Shanghai 下验证 AOT 的时区换算（runner 默认 UTC，且 daily
+          # 按存储的 UTC 日分组，测不出时区问题）。
           DATA="$RUNNER_TEMP/tkm-smoke-data"
           HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-smoke/tkm --data-dir "$DATA" scan
           HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-smoke/tkm --data-dir "$DATA" daily --days 1 --json \
-            | grep -q "\"$(date +%F)\"" || { echo "::error::tkm daily missing today's bucket"; exit 1; }
+            | grep '"days"' >/dev/null || { echo "::error::tkm daily JSON missing days"; exit 1; }
+          TZ=Asia/Shanghai HOME="$RUNNER_TEMP/tkm-smoke-home" \
+            ./tkm-smoke/tkm --data-dir "$DATA" hourly --today --json \
+            | grep 'Asia/Shanghai' >/dev/null \
+            || { echo "::error::tkm hourly did not honor TZ=Asia/Shanghai"; exit 1; }
           # 同名库隔离：别的目录（LD_LIBRARY_PATH）里放一个坏的同名 .so，不应被选中——
           # tkm 必须优先加载自己可执行目录里的 libe_sqlite3.so。
           mkdir -p tkm-otherlib && echo bogus > tkm-otherlib/libe_sqlite3.so

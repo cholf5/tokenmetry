@@ -73,7 +73,9 @@ scripts/release.sh 0.3.0          # bump 应用+中继+CLI csproj <Version> → 
 旧目录等缓存回收。AOT 形态完全不碰 temp。
 
 AOT 的两个硬前提：`TreatWarningsAsErrors` 下零 IL 警告（P-004 把反射 JSON 全迁到源生成）、
-任何运行时反射都是“发布时静默、运行时炸”。Windows 与 macOS 都已真机验过；Linux 未验。
+任何运行时反射都是“发布时静默、运行时炸”。**桌面主程序** Windows 与 macOS 都已真机验过，
+Linux 未验；`tkm` 的 Linux AOT 是独立产物——x64 由 CI 真跑 `scan`/`hourly` 冒烟，arm64 只做了
+架构校验、尚未在 arm64 机器上执行过。
 
 ## 资产命名契约（改一处必须四处同改）
 
@@ -121,15 +123,17 @@ CI 在打包后紧跟一步静默装/卸冒烟（`/VERYSILENT` 安装 → 确认
 - 发版 tag `v{Version}`（release.sh 打 tag，CI 在 tag push 时强制校验一致）；
 - 设置页「关于」区展示值。
 
-`src/Tokenmetry.Relay/Tokenmetry.Relay.csproj` 的 `<Version>` **必须与之相等**（I-056）：
-中继在 `/health` 与 pull 响应里上报版本，客户端据此判断整份快照能力与「中转版本」状态。
-`scripts/release.sh` 一起 bump，CI 的 test job 先校验两者一致再打包。
+`src/Tokenmetry.Relay/Tokenmetry.Relay.csproj` 与 `src/Tokenmetry.Cli/Tokenmetry.Cli.csproj`
+的 `<Version>` **必须与之相等**（I-056）：中继在 `/health` 与 pull 响应里上报版本，客户端据此
+判断整份快照能力与「中转版本」状态；tkm 的 `--version` 与发布文档也按这一份走。
+`scripts/release.sh` 一起 bump 三处，CI 的 test job 先校验三者一致再打包。
 
 ## 本地打包（兜底 / 验证）
 
 ```bash
 scripts/package.sh --rids "osx-arm64"           # 或 "osx-arm64 osx-x64 linux-x64"
 scripts/package-relay.sh                        # 中继 AOT（默认 linux-x64；本机冒烟可 --rids osx-arm64）
+scripts/package-cli.sh                          # tkm AOT（默认 linux-x64 linux-arm64；本机验证可 --rids osx-arm64）
 ```
 
 macOS 产物为最小 .app bundle：Info.plist 由脚本组装、`app-icon.icns` 用 sips+iconutil 现场生成、
@@ -144,14 +148,15 @@ win-* rid 供本地交叉发布实验。
 ## 发版前预检（AOT）
 
 ```bash
-scripts/aot-check.sh                # 应用四个发布 RID + 中继 linux-x64
-scripts/aot-check.sh "win-x64"      # 只查应用的一个（中继始终另查）
+scripts/aot-check.sh                # 应用四个发布 RID + 中继 linux-x64 + tkm linux-x64/arm64
+scripts/aot-check.sh "win-x64"      # 只查应用的一个（中继与 tkm 始终另查）
 ```
 
 **为什么必须单独查一遍**：应用项目的 AOT 分析器只在 `PublishAot=true` 时跑，日常
 `dotnet build` / `dotnet test` 看不到——只有打完 tag、macOS 与 Windows 两个打包 job 才会撞。
-（中继项目已在 csproj 常开 `IsAotCompatible`，普通构建就拦；脚本里再查一遍自己的 RID。）
-CI 的 `test` job 也加了中继的 `PublishAot=true` 编译，把这类失败提前到打 tag 之前。v0.6.0 就是这么踩的：`RelaySyncBackend` 里四处反射 JSON 序列化
+（中继与 CLI 项目都在 csproj 常开 `IsAotCompatible`，普通构建就拦；脚本里再按各自 RID 查一遍。）
+CI 的 `test` job 也加了中继与 tkm 的 `PublishAot=true` 编译，把这类失败提前到打 tag 之前。
+v0.6.0 就是这么踩的：`RelaySyncBackend` 里四处反射 JSON 序列化
 在打包时变成 16 条 `IL2026`/`IL3050`，`TreatWarningsAsErrors` 直接挡死，release job 被跳过，
 只能删 tag 重跑。脚本只做 `build`（跨平台能做，IL 诊断已全部产出），不做 `publish`
 （需要目标平台原生工具链）。
