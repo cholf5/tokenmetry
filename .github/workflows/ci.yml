@@ -403,12 +403,28 @@ jobs:
           # 同二进制内嵌运维 CLI 也要活着（部署脚本的 token add/list 依赖它）。
           TOKENMETRY_RELAY_DB="$RUNNER_TEMP/relay-smoke.db" ./relay-smoke/Tokenmetry.Relay token list
           kill "$RELAY_PID" || true
+      # 无头 CLI tkm（Linux 常驻采集）：自包含单文件，目标机不需要 .NET。
+      # arm64 交叉发布不需要原生编译器；冒烟只跑 x64（runner 本身是 x64）。
+      - name: Package headless CLI (tkm)
+        run: |
+          scripts/package-cli.sh
+          test -f dist/tkm-linux-x64.tar.gz
+          test -f dist/tkm-linux-arm64.tar.gz
+      - name: Smoke test tkm (x64)
+        run: |
+          mkdir -p tkm-smoke && tar -xzf dist/tkm-linux-x64.tar.gz -C tkm-smoke
+          test -x tkm-smoke/tkm
+          test -f tkm-smoke/headless-cli.md
+          ./tkm-smoke/tkm --version | grep -qx "tkm ${VERSION}" \
+            || { echo "::error::tkm --version mismatch (expected ${VERSION})"; ./tkm-smoke/tkm --version; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux-x64
           path: |
             dist/Tokenmetry-linux-x64.zip
             dist/Tokenmetry-relay-linux-x64.tar.gz
+            dist/tkm-linux-x64.tar.gz
+            dist/tkm-linux-arm64.tar.gz
           if-no-files-found: error
 
   release:

@@ -6,18 +6,19 @@
 ## 一图流
 
 ```
-scripts/release.sh 0.3.0          # bump 应用+中继 csproj <Version> → commit → tag v0.3.0 → push
+scripts/release.sh 0.3.0          # bump 应用+中继+CLI csproj <Version> → commit → tag v0.3.0 → push
   └─ CI (.github/workflows/ci.yml)
-       ├─ test: 全量 dotnet test（tag 必须等于两个 csproj <Version>，否则拒绝打包）+ 中继 AOT 分析
+       ├─ test: 全量 dotnet test（tag 必须等于三个 csproj <Version>，否则拒绝打包）+ 中继 AOT 分析
        ├─ macos:  scripts/package.sh --rids "osx-arm64"/"osx-x64" → AOT 散开 + .app bundle → zip
        ├─ windows: 单文件 publish → zip；另出一份 AOT 散开 → ISCC 安装器（随后静默装/卸冒烟）
        ├─ linux:  scripts/package.sh --rids linux-x64 → 单文件 → zip（xvfb 启动冒烟）；
-       │          scripts/package-relay.sh → 中继 Native AOT tar.gz（真产物 /health 冒烟）
-       └─ release: 为六个资产各生成 <资产名>.sha256 → gh release create v0.3.0
-                   （说明取 docs/release/notes/v0.3.0.md，缺文件回落 --generate-notes）+ 上传六个资产与六份校验和
+       │          scripts/package-relay.sh → 中继 Native AOT tar.gz（真产物 /health 冒烟）；
+       │          scripts/package-cli.sh → tkm 自包含 tar.gz（x64 真产物 --version 冒烟）
+       └─ release: 为八个资产各生成 <资产名>.sha256 → gh release create v0.3.0
+                   （说明取 docs/release/notes/v0.3.0.md，缺文件回落 --generate-notes）+ 上传八个资产与八份校验和
 ```
 
-## 资产清单（六个）
+## 资产清单（八个）
 
 资产名**不带版本号**：版本只由 Release 的 tag 回答，固定名同时让
 `/releases/latest/download/<名>` 直链可用（官网与手工下载都直接用这个名字）。
@@ -29,7 +30,8 @@ scripts/release.sh 0.3.0          # bump 应用+中继 csproj <Version> → comm
 | `Tokenmetry-osx-arm64.zip` / `Tokenmetry-osx-x64.zip` | macOS（.app bundle） |
 | `Tokenmetry-linux-x64.zip` | Linux 单文件 |
 | `Tokenmetry-relay-linux-x64.tar.gz` | **自建中继**：Native AOT 自包含服务器（解包即跑，目标机不需要 .NET）；见 `docs/selfhost.md` |
-| `{上面任一资产}.sha256`（六份） | **强制**：应用内自更新在替换文件前校验；缺它就不更新 |
+| `tkm-linux-x64.tar.gz` / `tkm-linux-arm64.tar.gz` | **无头采集 CLI**：Linux 常驻采集 + 上报（自包含单文件，目标机不需要 .NET）；见 `docs/headless-cli.md` |
+| `{上面任一资产}.sha256`（八份） | **强制**：应用内自更新在替换文件前校验；缺它就不更新 |
 
 > 官网 `tokenmetry.app` 的直链也要用这些固定名（例如
 > `https://github.com/cholf5/tokenmetry/releases/latest/download/Tokenmetry-win-x64-setup.exe`）。
@@ -77,10 +79,11 @@ AOT 的两个硬前提：`TreatWarningsAsErrors` 下零 IL 警告（P-004 把反
 便携包：`Tokenmetry-{rid}.zip`，rid ∈ `osx-arm64 | osx-x64 | win-x64 | linux-x64`。
 Windows 安装器：`Tokenmetry-win-x64-setup.exe`（Inno 脚本的 `OutputBaseFilename` 即此名）。
 自建中继：`Tokenmetry-relay-linux-x64.tar.gz`。
-消费方：`scripts/package.sh` / `scripts/package-relay.sh`（产出）、`.github/workflows/ci.yml`
+无头 CLI：`tkm-{rid}.tar.gz`，rid ∈ `linux-x64 | linux-arm64`。
+消费方：`scripts/package.sh` / `scripts/package-relay.sh` / `scripts/package-cli.sh`（产出）、`.github/workflows/ci.yml`
 （上传）、`src/Tokenmetry.App/Update/UpdateAssets.cs`（应用内「下载更新包」按此名拼直链，
 并按「是否跑在安装目录」在安装器与 zip 之间二选一）。
-`scripts/release.sh --watch` 也按这份清单核对 Release 产物齐全（六条）。
+`scripts/release.sh --watch` 也按这份清单核对 Release 产物齐全（八条）。
 文件名里刻意没有版本号：版本由 tag 承担；以后想加别名副本没有意义——固定名本身就是
 `/releases/latest/download/` 能匹配的名字。
 
@@ -161,7 +164,7 @@ CI 的 `test` job 也加了中继的 `PublishAot=true` 编译，把这类失败�
 
 ```bash
 scripts/release.sh 0.3.0            # 本地先跑全量测试，再 bump + tag + push
-scripts/release.sh 0.3.0 --watch    # 追加：盯 CI 到完成并核对六资产齐全（自带 45 分钟上限）
+scripts/release.sh 0.3.0 --watch    # 追加：盯 CI 到完成并核对八资产齐全（自带 45 分钟上限）
 ```
 
 前提：main 分支、工作树干净、与远端同步。失败恢复（tag 已推、CI 挂）：

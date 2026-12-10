@@ -14,7 +14,7 @@
 # 产物在最小化服务器（无 libicu 的 Alpine/裁剪镜像）上也能直接跑。
 #
 # 资产名与版本无关：版本只由 Release tag 回答（scripts/release.sh 校验）。中继版本必须
-# 与客户端相同（I-056），CI 在 test job 先校验两个 csproj 的 <Version> 一致。
+# 与客户端相同（I-056），CI 在 test job 先校验 App/Relay/CLI 三处 <Version> 一致。
 #
 # Usage: scripts/package-relay.sh [--rids "linux-x64"]
 #   默认只打 linux-x64 —— 中继是服务器件，发布面就这一个；保留 --rids 供本机冒烟别的平台。

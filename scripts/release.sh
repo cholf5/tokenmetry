@@ -1,9 +1,9 @@
 #!/bin/sh
-# Release script: bump both csprojs' <Version> -> commit -> tag vX.Y.Z -> push;
+# Release script: bump all three csprojs' <Version> -> commit -> tag vX.Y.Z -> push;
 # CI (.github/workflows/ci.yml) then tests, packages all platforms plus the
-# Native AOT relay, and creates the GitHub Release. Asset file names carry no
-# version (the tag is the only version statement); the in-app update check
-# reads releases/latest expecting a v-prefixed app tag.
+# Native AOT relay and the headless tkm CLI, and creates the GitHub Release.
+# Asset file names carry no version (the tag is the only version statement);
+# the in-app update check reads releases/latest expecting a v-prefixed app tag.
 #
 # Usage: scripts/release.sh <x.y.z> [--skip-test] [--watch]
 #   --skip-test  skip local dotnet test (CI still runs them; a failing test
@@ -49,8 +49,10 @@ echo "$VERSION" | grep -Eq '^([0-9]|[1-9][0-9]*)\.([0-9]|[1-9][0-9]*)\.([0-9]|[1
 
 PROJECT=src/Tokenmetry.App/Tokenmetry.App.csproj
 # 中继版本必须与客户端同版本发布（I-056）：/health 与 pull 响应上报的版本是客户端判断
-# 「是否支持整份快照」「中转版本是否落后」的唯一依据，发版时两个 csproj 一起提升。
+# 「是否支持整份快照」「中转版本是否落后」的唯一依据，发版时三个 csproj 一起提升。
 RELAY_PROJECT=src/Tokenmetry.Relay/Tokenmetry.Relay.csproj
+# tkm 与桌面端同版本（CI 的 test job 强制三处 <Version> 相等）；漏掉它 tag 会卡在版本校验。
+CLI_PROJECT=src/Tokenmetry.Cli/Tokenmetry.Cli.csproj
 TAG=v$VERSION
 
 [ "$(git symbolic-ref --short HEAD)" = main ] || { echo "不在 main 分支" >&2; exit 1; }
@@ -71,6 +73,8 @@ CUR=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$PROJECT" | head -1 | tr -
 [ -n "$CUR" ] || { echo "无法从 $PROJECT 读取 <Version>" >&2; exit 1; }
 RELAY_CUR=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$RELAY_PROJECT" | head -1 | tr -d '[:space:]')
 [ -n "$RELAY_CUR" ] || { echo "无法从 $RELAY_PROJECT 读取 <Version>" >&2; exit 1; }
+CLI_CUR=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$CLI_PROJECT" | head -1 | tr -d '[:space:]')
+[ -n "$CLI_CUR" ] || { echo "无法从 $CLI_PROJECT 读取 <Version>" >&2; exit 1; }
 
 # 手写发版说明：CI 的 release 步骤优先 --notes-file，缺文件才回落 --generate-notes。
 # 首个版本（没有上一个 tag）缺文件时，Release 会把全部提交历史按合抖出来，所以这里早提示。
@@ -82,13 +86,13 @@ if [ "$SKIP_TEST" != true ]; then
   dotnet test Tokenmetry.sln --nologo -v q || { echo "本地测试失败，中止" >&2; exit 1; }
 fi
 
-if [ "$CUR" != "$VERSION" ] || [ "$RELAY_CUR" != "$VERSION" ]; then
+if [ "$CUR" != "$VERSION" ] || [ "$RELAY_CUR" != "$VERSION" ] || [ "$CLI_CUR" != "$VERSION" ]; then
   # Replace <Version>, writing through a temp file for BSD/GNU sed compat.
   # mktemp next to the project (not /tmp) so the final mv is an atomic
   # same-volume rename; chmod restores the csproj's 644 since mktemp creates
   # 0600. The EXIT trap clears a leftover temp file when sed/verify fails —
   # after a successful rename it is a no-op.
-  for target in "$PROJECT" "$RELAY_PROJECT"; do
+  for target in "$PROJECT" "$RELAY_PROJECT" "$CLI_PROJECT"; do
     TMP=$(mktemp "$target.tmp.XXXXXX")
     trap 'rm -f "$TMP"' EXIT
     sed "s#\(<Version>\)[^<]*\(</Version>\)#\1$VERSION\2#" "$target" > "$TMP"
@@ -98,8 +102,8 @@ if [ "$CUR" != "$VERSION" ] || [ "$RELAY_CUR" != "$VERSION" ]; then
     [ "$NEW" = "$VERSION" ] || { echo "版本替换校验失败（${target}）：期望 ${VERSION}，实得 ${NEW}" >&2; exit 1; }
   done
 
-  git add "$PROJECT" "$RELAY_PROJECT"
-  git commit -m "chore: 版本提升至 ${VERSION}（scripts/release.sh 自动提交，发版 tag ${TAG} 与之配套，CI 校验两者一致）"
+  git add "$PROJECT" "$RELAY_PROJECT" "$CLI_PROJECT"
+  git commit -m "chore: 版本提升至 ${VERSION}（scripts/release.sh 自动提交，发版 tag ${TAG} 与之配套，CI 校验 App/Relay/CLI 版本一致）"
 else
   echo "csproj 已是 ${VERSION}，跳过 bump 提交，直接打 tag"
 fi
@@ -177,8 +181,9 @@ done
 
 # Verify the platform builds are present. Asset names are a cross-component
 # contract with src/Tokenmetry.App/Update/UpdateAssets.cs (the in-app
-# downloader), scripts/package.sh and scripts/package-relay.sh — keep them in
-# sync. Names carry no version: the tag above already names it.
+# downloader), scripts/package.sh, scripts/package-relay.sh and
+# scripts/package-cli.sh (tkm) — keep them in sync. Names carry no version:
+# the tag above already names it.
 # Distinguish "the view query itself failed" (network hiccup, gh not logged in)
 # from "assets really missing": a failed query used to surface as an empty
 # asset list and sent an actually-successful release off to a pointless Re-run.
@@ -200,7 +205,8 @@ fi
 MISSING=
 for want in "Tokenmetry-osx-arm64.zip" "Tokenmetry-osx-x64.zip" \
   "Tokenmetry-win-x64.zip" "Tokenmetry-win-x64-setup.exe" \
-  "Tokenmetry-linux-x64.zip" "Tokenmetry-relay-linux-x64.tar.gz"; do
+  "Tokenmetry-linux-x64.zip" "Tokenmetry-relay-linux-x64.tar.gz" \
+  "tkm-linux-x64.tar.gz" "tkm-linux-arm64.tar.gz"; do
   case ",$ASSETS," in
     *",$want,"*) ;;
     *) MISSING="$MISSING $want" ;;
