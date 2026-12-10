@@ -9,15 +9,21 @@ Agent 的用量，写入与桌面端同 schema 的 SQLite；配置了中继后�
 
 ## 安装
 
-从 Release 下载 `tkm-linux-x64.tar.gz`（或 `linux-arm64`），解包后把 `tkm` 放进 PATH：
+从 Release 下载 `tkm-linux-x64.tar.gz`（或 `linux-arm64`）。归档里有三个文件，其中
+`tkm` 与 `libe_sqlite3.so` **必须放在同一目录**：
 
 ```bash
 tar -xzf tkm-linux-x64.tar.gz
 sudo install -m 0755 tkm /usr/local/bin/tkm
+sudo install -m 0644 libe_sqlite3.so /usr/local/bin/libe_sqlite3.so
 tkm --version
 ```
 
-不需要预装 .NET 运行时（自包含单文件）。若你想在源码目录直接跑：
+`tkm` 是 Native AOT 原生可执行，不需要预装 .NET 运行时，也不会在启动时往临时目录解压。
+`libe_sqlite3.so` 是 SQLite 原生库（AOT 不把它嵌进可执行）：只复制 `tkm` 而漏掉它，
+`scan` 和查询会在运行期报库加载失败。
+
+若你想在源码目录直接跑：
 
 ```bash
 dotnet run --project src/Tokenmetry.Cli -- --help
@@ -97,6 +103,8 @@ tkm config path           # settings.json 位置
 - **401**：token 失效或被撤销；重新 `tkm setup`。采集不受影响。
 - **中继版本过旧**：`tkm status` 显示 snapshot rejected；升级中继后自动恢复整份快照。
 - **库被锁**：确认没有第二个 daemon / 桌面端在写同一数据目录；WAL + 30 秒等待通常足够。
+- **`libe_sqlite3.so` 加载失败**：`tkm` 与 `libe_sqlite3.so` 不在同一目录；把两个文件放在一起
+  （升级时也要两个一起换，不能只替换 `tkm`）。
 - **手工改 settings.json 换了账号**：执行 `tkm sync --reset-cursor`。
 
 ## 隐私

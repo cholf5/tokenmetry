@@ -36,6 +36,13 @@ if ! dotnet build src/Tokenmetry.Relay/Tokenmetry.Relay.csproj -c Release -r lin
   FAILED="$FAILED relay-linux-x64"
 fi
 
+# 无头 CLI 同样是 Native AOT 发布件（scripts/package-cli.sh）；只打 Linux 两个 RID。
+printf '==> AOT 分析 tkm linux-x64\n'
+if ! dotnet build src/Tokenmetry.Cli/Tokenmetry.Cli.csproj -c Release -r linux-x64 \
+    -p:PublishAot=true -v q --nologo; then
+  FAILED="$FAILED tkm-linux-x64"
+fi
+
 if [ -n "$FAILED" ]; then
   printf 'AOT 预检失败：%s\n' "$FAILED" >&2
   printf '按上面 IL2026/IL3050 的报错改（反射 JSON → source-gen、反射 API → 类型化调用）。\n' >&2

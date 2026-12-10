@@ -403,10 +403,15 @@ jobs:
           # 同二进制内嵌运维 CLI 也要活着（部署脚本的 token add/list 依赖它）。
           TOKENMETRY_RELAY_DB="$RUNNER_TEMP/relay-smoke.db" ./relay-smoke/Tokenmetry.Relay token list
           kill "$RELAY_PID" || true
-      # 无头 CLI tkm（Linux 常驻采集）：自包含单文件，目标机不需要 .NET。
-      # arm64 交叉发布不需要原生编译器；冒烟只跑 x64（runner 本身是 x64）。
-      - name: Package headless CLI (tkm)
+      # 无头 CLI tkm（Linux 常驻采集）：Native AOT 原生可执行，目标机不需要 .NET。
+      # AOT 链接需要 clang/zlib；linux-arm64 是从 x64 交叉链接，还要 aarch64 的 gcc/binutils
+      # 提供目标 libc 与 ld（ILCompiler 会自动拼 --target=aarch64-linux-gnu）。
+      # 产物是「可执行 + libe_sqlite3.so」，两者必须同目录。
+      # 交叉链接在 x64 runner 上完成，不需要 arm64 机器；冒烟只跑 x64（runner 本身是 x64）。
+      - name: Package headless CLI (tkm, Native AOT)
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq \
+            clang zlib1g-dev gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu >/dev/null
           scripts/package-cli.sh
           test -f dist/tkm-linux-x64.tar.gz
           test -f dist/tkm-linux-arm64.tar.gz
@@ -414,9 +419,16 @@ jobs:
         run: |
           mkdir -p tkm-smoke && tar -xzf dist/tkm-linux-x64.tar.gz -C tkm-smoke
           test -x tkm-smoke/tkm
+          test -f tkm-smoke/libe_sqlite3.so
           test -f tkm-smoke/headless-cli.md
           ./tkm-smoke/tkm --version | grep -qx "tkm ${VERSION}" \
             || { echo "::error::tkm --version mismatch (expected ${VERSION})"; ./tkm-smoke/tkm --version; exit 1; }
+          # --version 碰不到 SQLite/时区：scan 建库跑迁移、daily 按本地时区分桶，
+          # 两者合起来才是「AOT 产物真能干活」的最小冒烟。
+          DATA="$RUNNER_TEMP/tkm-smoke-data"
+          HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-smoke/tkm --data-dir "$DATA" scan
+          HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-smoke/tkm --data-dir "$DATA" daily --days 1 --json \
+            | grep -q "\"$(date +%F)\"" || { echo "::error::tkm daily missing today's bucket"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux-x64

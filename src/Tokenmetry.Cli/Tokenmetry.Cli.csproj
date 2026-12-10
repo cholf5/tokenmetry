@@ -7,6 +7,12 @@
     <Nullable>enable</Nullable>
     <AssemblyName>tkm</AssemblyName>
     <RootNamespace>Tokenmetry.Cli</RootNamespace>
+
+    <!-- 发布件是 Native AOT（scripts/package-cli.sh）：AOT 下反射式 JSON 会在运行期直接抛异常，
+         而这类诊断只在 PublishAot=true 时才跑。常开让 dotnet build / test 就拦下，
+         Directory.Build.props 的 TreatWarningsAsErrors 把 IL2026/IL3050 变成构建失败。 -->
+    <IsAotCompatible>true</IsAotCompatible>
+
     <Version>0.7.3</Version>
   </PropertyGroup>
 

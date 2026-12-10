@@ -8,12 +8,12 @@
 ```
 scripts/release.sh 0.3.0          # bump 应用+中继+CLI csproj <Version> → commit → tag v0.3.0 → push
   └─ CI (.github/workflows/ci.yml)
-       ├─ test: 全量 dotnet test（tag 必须等于三个 csproj <Version>，否则拒绝打包）+ 中继 AOT 分析
+       ├─ test: 全量 dotnet test（tag 必须等于三个 csproj <Version>，否则拒绝打包）+ 中继/CLI AOT 分析
        ├─ macos:  scripts/package.sh --rids "osx-arm64"/"osx-x64" → AOT 散开 + .app bundle → zip
        ├─ windows: 单文件 publish → zip；另出一份 AOT 散开 → ISCC 安装器（随后静默装/卸冒烟）
        ├─ linux:  scripts/package.sh --rids linux-x64 → 单文件 → zip（xvfb 启动冒烟）；
        │          scripts/package-relay.sh → 中继 Native AOT tar.gz（真产物 /health 冒烟）；
-       │          scripts/package-cli.sh → tkm 自包含 tar.gz（x64 真产物 --version 冒烟）
+       │          scripts/package-cli.sh → tkm Native AOT tar.gz（x64 真产物 --version + scan/daily 冒烟）
        └─ release: 为八个资产各生成 <资产名>.sha256 → gh release create v0.3.0
                    （说明取 docs/release/notes/v0.3.0.md，缺文件回落 --generate-notes）+ 上传八个资产与八份校验和
 ```
@@ -30,7 +30,7 @@ scripts/release.sh 0.3.0          # bump 应用+中继+CLI csproj <Version> → 
 | `Tokenmetry-osx-arm64.zip` / `Tokenmetry-osx-x64.zip` | macOS（.app bundle） |
 | `Tokenmetry-linux-x64.zip` | Linux 单文件 |
 | `Tokenmetry-relay-linux-x64.tar.gz` | **自建中继**：Native AOT 自包含服务器（解包即跑，目标机不需要 .NET）；见 `docs/selfhost.md` |
-| `tkm-linux-x64.tar.gz` / `tkm-linux-arm64.tar.gz` | **无头采集 CLI**：Linux 常驻采集 + 上报（自包含单文件，目标机不需要 .NET）；见 `docs/headless-cli.md` |
+| `tkm-linux-x64.tar.gz` / `tkm-linux-arm64.tar.gz` | **无头采集 CLI**：Linux 常驻采集 + 上报。Native AOT 原生可执行 + `libe_sqlite3.so`（两者必须同目录），目标机不需要 .NET；见 `docs/headless-cli.md` |
 | `{上面任一资产}.sha256`（八份） | **强制**：应用内自更新在替换文件前校验；缺它就不更新 |
 
 > 官网 `tokenmetry.app` 的直链也要用这些固定名（例如
@@ -66,6 +66,7 @@ scripts/release.sh 0.3.0          # bump 应用+中继+CLI csproj <Version> → 
 | Windows 便携 zip | 单文件 + R2R | “一个 exe 就能跑”是便携版存在的理由 |
 | Linux zip | 单文件 + R2R | 解压即用；AOT 未真机验证（见 known-limitations） |
 | 中继 `Tokenmetry-relay-*.tar.gz` | **Native AOT，散开 + tar.gz** | 自建服务器只该下载一个包就跑；tar.gz 保住可执行位，`InvariantGlobalization=true` 去掉 ICU 依赖 |
+| `tkm-*.tar.gz` | **Native AOT，散开 + tar.gz** | 服务器件不需要单文件解包；与中继不同**不能**开 `InvariantGlobalization`（查询按本地时区分桶），依赖目标机有 ICU（主流发行版默认有）；`libe_sqlite3.so` 必须与 `tkm` 同目录 |
 
 单文件 + `IncludeNativeLibrariesForSelfExtract=true` 的代价（实测 mac arm64）：首次启动把 20MB 原生库
 写到 `%TEMP%\.net\<app>\<内容哈希>\`，暖启动 0.32–0.36s vs 冷启动 0.84s；每次版本更新解到新哈希目录，

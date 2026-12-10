@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# 打包无头 CLI（tkm）的 Linux 自包含发布件：
+# 打包无头 CLI（tkm）的 Linux Native AOT 发布件：
 #   dist/tkm-linux-x64.tar.gz
 #   dist/tkm-linux-arm64.tar.gz
 #
-# 归档内是一个可直接运行的 tkm（目标机不需要 .NET 运行时）+ 用户文档。
+# 归档内是原生可执行 tkm（目标机不需要 .NET 运行时）、它依赖的 SQLite 原生库
+# libe_sqlite3.*（必须与 tkm 同目录）以及用户文档。AOT 不支持 PublishSingleFile，
+# 所以不能像桌面端那样打成一个自解压单文件。
 #
 # Usage: scripts/package-cli.sh [--rids "linux-x64 linux-arm64"]
 
@@ -39,23 +41,32 @@ APP_VERSION=$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' \
 APP_VERSION=${APP_VERSION:-1.0}
 
 for rid in $RID_LIST; do
-  echo "==> publish tkm $rid"
+  echo "==> publish tkm $rid (Native AOT)"
   PUBLISH="dist/publish/tkm-$rid"
   rm -rf "$PUBLISH"
   dotnet publish src/Tokenmetry.Cli/Tokenmetry.Cli.csproj -c Release -r "$rid" \
-    -p:PublishSingleFile=true \
+    -p:PublishAot=true \
     -p:SelfContained=true \
-    -p:IncludeNativeLibrariesForSelfExtract=true \
+    -p:StripSymbols=true \
     -p:Version="$APP_VERSION" \
     -o "$PUBLISH"
 
   test -f "$PUBLISH/tkm" || { echo "tkm 可执行缺失: $PUBLISH/tkm" >&2; exit 1; }
+
+  # SQLite 是动态库（libe_sqlite3.so），AOT 可执行不会把它嵌进去；必须与 tkm 同目录发布，
+  # 否则 scan / 查询在运行期才炸 DllNotFoundException（--version 这类纯文本命令测不出来）。
+  SQLITE_LIB=
+  for f in "$PUBLISH"/libe_sqlite3.*; do
+    [ -f "$f" ] && { SQLITE_LIB=$f; break; }
+  done
+  [ -n "$SQLITE_LIB" ] || { echo "SQLite 原生库缺失（libe_sqlite3.*）: $PUBLISH" >&2; exit 1; }
+
   chmod +x "$PUBLISH/tkm"
   cp docs/headless-cli.md "$PUBLISH/headless-cli.md"
 
   STAGE="dist/stage/tkm-$rid"
   rm -rf "$STAGE"; mkdir -p "$STAGE"
-  cp "$PUBLISH/tkm" "$PUBLISH/headless-cli.md" "$STAGE/"
+  cp "$PUBLISH/tkm" "$PUBLISH/headless-cli.md" "$SQLITE_LIB" "$STAGE/"
 
   ASSET="$DIST/tkm-${rid}.tar.gz"
   rm -f "$ASSET"
