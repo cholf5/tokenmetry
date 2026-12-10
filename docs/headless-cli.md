@@ -10,18 +10,27 @@ Agent 的用量，写入与桌面端同 schema 的 SQLite；配置了中继后�
 ## 安装
 
 从 Release 下载 `tkm-linux-x64.tar.gz`（或 `linux-arm64`）。归档里有三个文件，其中
-`tkm` 与 `libe_sqlite3.so` **必须放在同一目录**：
+`tkm` 与 `libe_sqlite3.so` **必须放在同一目录**。推荐装进 tkm 自己的目录，再往 PATH
+里放一个软链，避免和别的程序的文件混在一起：
 
 ```bash
 tar -xzf tkm-linux-x64.tar.gz
-sudo install -m 0755 tkm /usr/local/bin/tkm
-sudo install -m 0644 libe_sqlite3.so /usr/local/bin/libe_sqlite3.so
+sudo install -d /usr/local/libexec/tkm
+sudo install -m 0755 tkm /usr/local/libexec/tkm/tkm
+sudo install -m 0644 libe_sqlite3.so /usr/local/libexec/tkm/libe_sqlite3.so
+sudo ln -sf ../libexec/tkm/tkm /usr/local/bin/tkm
 tkm --version
 ```
+
+升级时替换 `/usr/local/libexec/tkm/` 下的两个文件即可，软链不用动。
 
 `tkm` 是 Native AOT 原生可执行，不需要预装 .NET 运行时，也不会在启动时往临时目录解压。
 `libe_sqlite3.so` 是 SQLite 原生库（AOT 不把它嵌进可执行）：只复制 `tkm` 而漏掉它，
 `scan` 和查询会在运行期报库加载失败。
+
+不用担心别的程序也带 `libe_sqlite3.so`：动态库按**进程**解析，tkm 优先从自己可执行文件
+所在目录（软链会解析到真实目录）加载，系统里其它同名库不会被选中；只有同一个目录里放了
+两个不同版本互相覆盖才会出问题，单独目录就是为避开这一点。
 
 若你想在源码目录直接跑：
 

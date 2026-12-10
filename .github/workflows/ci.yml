@@ -429,6 +429,16 @@ jobs:
           HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-smoke/tkm --data-dir "$DATA" scan
           HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-smoke/tkm --data-dir "$DATA" daily --days 1 --json \
             | grep -q "\"$(date +%F)\"" || { echo "::error::tkm daily missing today's bucket"; exit 1; }
+          # 同名库隔离：别的目录（LD_LIBRARY_PATH）里放一个坏的同名 .so，不应被选中——
+          # tkm 必须优先加载自己可执行目录里的 libe_sqlite3.so。
+          mkdir -p tkm-otherlib && echo bogus > tkm-otherlib/libe_sqlite3.so
+          HOME="$RUNNER_TEMP/tkm-smoke-home" LD_LIBRARY_PATH="$PWD/tkm-otherlib" \
+            ./tkm-smoke/tkm --data-dir "$DATA" daily --days 1 --json >/dev/null
+          # 推荐安装形态：真实文件在独立目录、PATH 里只放软链；软链要能解析到真实目录的库。
+          mkdir -p tkm-install/bin
+          cp tkm-smoke/tkm tkm-smoke/libe_sqlite3.so tkm-install/
+          ln -s ../tkm tkm-install/bin/tkm
+          HOME="$RUNNER_TEMP/tkm-smoke-home" ./tkm-install/bin/tkm --data-dir "$DATA" daily --days 1 --json >/dev/null
       - uses: actions/upload-artifact@v4
         with:
           name: package-linux-x64
